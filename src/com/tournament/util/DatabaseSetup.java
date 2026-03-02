@@ -9,86 +9,105 @@ public class DatabaseSetup {
         try (Connection conn = DatabaseConnection.getConnection();
                 Statement stmt = conn.createStatement()) {
 
-            // Create users table
-            String createUsersTable = "CREATE TABLE IF NOT EXISTS users ("
+            System.out.println("Dropping all tables...");
+
+            // Drop in reverse dependency order
+            stmt.execute("DROP TABLE IF EXISTS matches");
+            stmt.execute("DROP TABLE IF EXISTS tournament_participants");
+            stmt.execute("DROP TABLE IF EXISTS team_players");
+            stmt.execute("DROP TABLE IF EXISTS players");
+            stmt.execute("DROP TABLE IF EXISTS teams");
+            stmt.execute("DROP TABLE IF EXISTS tournaments");
+            stmt.execute("DROP TABLE IF EXISTS admin");
+            stmt.execute("DROP TABLE IF EXISTS users");
+
+            System.out.println("Creating tables fresh...");
+
+            // Users table (with passkey for admin)
+            stmt.execute("CREATE TABLE users ("
                     + "id INT AUTO_INCREMENT PRIMARY KEY,"
                     + "username VARCHAR(50) NOT NULL UNIQUE,"
                     + "password VARCHAR(255) NOT NULL,"
-                    + "role VARCHAR(20) NOT NULL"
-                    + ")";
-            stmt.execute(createUsersTable);
+                    + "role VARCHAR(20) NOT NULL,"
+                    + "passkey VARCHAR(4)"
+                    + ")");
 
-            // Create admin table (legacy, but keep if needed, users table is preferred now)
-            String createAdminTable = "CREATE TABLE IF NOT EXISTS admin ("
+            // Legacy admin table
+            stmt.execute("CREATE TABLE admin ("
                     + "id INT AUTO_INCREMENT PRIMARY KEY,"
                     + "username VARCHAR(50) NOT NULL UNIQUE,"
                     + "password VARCHAR(255) NOT NULL"
-                    + ")";
-            stmt.execute(createAdminTable);
+                    + ")");
 
-            // Create tournaments table
-            String createTournamentsTable = "CREATE TABLE IF NOT EXISTS tournaments ("
+            // Tournaments table
+            stmt.execute("CREATE TABLE tournaments ("
                     + "id INT AUTO_INCREMENT PRIMARY KEY,"
                     + "name VARCHAR(100) NOT NULL,"
                     + "game VARCHAR(50) NOT NULL,"
                     + "type VARCHAR(20) NOT NULL,"
-                    + "status VARCHAR(20) NOT NULL,"
-                    + "minSkillLevel INT DEFAULT 0"
-                    + ")";
-            stmt.execute(createTournamentsTable);
+                    + "status VARCHAR(20) NOT NULL DEFAULT 'Upcoming',"
+                    + "minSkillLevel VARCHAR(50) DEFAULT '0'"
+                    + ")");
 
-            // Alter tournaments table just in case it already exists without the column
-            try {
-                stmt.execute("ALTER TABLE tournaments ADD COLUMN minSkillLevel INT DEFAULT 0");
-            } catch (SQLException e) {
-                /* Column might already exist */ }
-
-            // Create players table
-            String createPlayersTable = "CREATE TABLE IF NOT EXISTS players ("
+            // Players table (with ban support)
+            stmt.execute("CREATE TABLE players ("
                     + "id INT AUTO_INCREMENT PRIMARY KEY,"
+                    + "user_id INT,"
                     + "name VARCHAR(100) NOT NULL,"
                     + "game VARCHAR(50) NOT NULL,"
-                    + "skillLevel INT DEFAULT 0"
-                    + ")";
-            stmt.execute(createPlayersTable);
+                    + "skillLevel VARCHAR(50) DEFAULT '0',"
+                    + "is_banned BOOLEAN DEFAULT FALSE,"
+                    + "points INT DEFAULT 0,"
+                    + "ban_reason VARCHAR(255),"
+                    + "points_before_ban INT DEFAULT 0,"
+                    + "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
+                    + ")");
 
-            // Alter players just in case it already exists
-            try {
-                stmt.execute("ALTER TABLE players ADD COLUMN skillLevel INT DEFAULT 0");
-            } catch (SQLException e) {
-                /* Column might already exist */ }
-
-            // Create teams table
-            String createTeamsTable = "CREATE TABLE IF NOT EXISTS teams ("
+            // Teams table (with ban support)
+            stmt.execute("CREATE TABLE teams ("
                     + "id INT AUTO_INCREMENT PRIMARY KEY,"
                     + "name VARCHAR(100) NOT NULL,"
                     + "game VARCHAR(50) DEFAULT 'General',"
-                    + "wins INT DEFAULT 0"
-                    + ")";
-            stmt.execute(createTeamsTable);
+                    + "wins INT DEFAULT 0,"
+                    + "is_banned BOOLEAN DEFAULT FALSE,"
+                    + "points INT DEFAULT 0,"
+                    + "ban_reason VARCHAR(255),"
+                    + "points_before_ban INT DEFAULT 0"
+                    + ")");
 
-            // Alter teams just in case it already exists
-            try {
-                stmt.execute("ALTER TABLE teams ADD COLUMN wins INT DEFAULT 0");
-            } catch (SQLException e) {
-                /* Column might already exist */ }
-
-            try {
-                stmt.execute("ALTER TABLE teams ADD COLUMN game VARCHAR(50) DEFAULT 'General'");
-            } catch (SQLException e) {
-                /* Column might already exist */ }
-
-            // Create team_players table
-            String createTeamPlayersTable = "CREATE TABLE IF NOT EXISTS team_players ("
+            // Team-Player mapping
+            stmt.execute("CREATE TABLE team_players ("
                     + "team_id INT,"
                     + "player_id INT,"
                     + "PRIMARY KEY (team_id, player_id),"
                     + "FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,"
                     + "FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE"
-                    + ")";
-            stmt.execute(createTeamPlayersTable);
+                    + ")");
 
-            System.out.println("Database tables successfully created/updated!");
+            // Tournament participants
+            stmt.execute("CREATE TABLE tournament_participants ("
+                    + "tournament_id INT,"
+                    + "participant_id INT,"
+                    + "PRIMARY KEY (tournament_id, participant_id),"
+                    + "FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE"
+                    + ")");
+
+            // Matches table
+            stmt.execute("CREATE TABLE matches ("
+                    + "id INT AUTO_INCREMENT PRIMARY KEY,"
+                    + "tournament_id INT NOT NULL,"
+                    + "participant1_id INT,"
+                    + "participant2_id INT,"
+                    + "winner_id INT,"
+                    + "status VARCHAR(20) DEFAULT 'Scheduled',"
+                    + "round INT DEFAULT 1,"
+                    + "next_match_id INT,"
+                    + "match_date VARCHAR(50),"
+                    + "score VARCHAR(50),"
+                    + "FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE"
+                    + ")");
+
+            System.out.println("✅ All database tables created successfully!");
 
         } catch (SQLException e) {
             e.printStackTrace();

@@ -6,6 +6,7 @@ import com.tournament.model.Match;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import com.tournament.util.UITheme;
 
 public class MatchPanel extends JPanel {
     private MatchDAO dao = new MatchDAO();
@@ -19,20 +20,20 @@ public class MatchPanel extends JPanel {
 
         JPanel formPanel = new JPanel(new FlowLayout());
 
-        formPanel.add(new JLabel("Tourney ID:"));
-        JTextField tIdField = new JTextField(5);
+        JTextField tIdField = new JTextField(8);
+        tIdField.setBorder(BorderFactory.createTitledBorder("Tourney ID"));
         formPanel.add(tIdField);
 
-        formPanel.add(new JLabel("P1 ID:"));
-        JTextField p1Field = new JTextField(5);
+        JTextField p1Field = new JTextField(8);
+        p1Field.setBorder(BorderFactory.createTitledBorder("P1 ID"));
         formPanel.add(p1Field);
 
-        formPanel.add(new JLabel("P2 ID:"));
-        JTextField p2Field = new JTextField(5);
+        JTextField p2Field = new JTextField(8);
+        p2Field.setBorder(BorderFactory.createTitledBorder("P2 ID"));
         formPanel.add(p2Field);
 
-        JButton addBtn = new JButton("Schedule");
-        JButton backBtn = new JButton("Back");
+        JButton addBtn = UITheme.createPrimaryButton("Schedule");
+        JButton backBtn = UITheme.createButton("Back", new Color(100, 100, 100), new Color(80, 80, 80));
         formPanel.add(addBtn);
         formPanel.add(backBtn);
 
@@ -41,8 +42,8 @@ public class MatchPanel extends JPanel {
             topPanel.add(formPanel, BorderLayout.NORTH);
         } else {
             JPanel filterPanel = new JPanel(new FlowLayout());
-            filterPanel.add(new JLabel("Match Type:"));
             typeFilterBox = new JComboBox<>(new String[] { "All", "Solo", "Team" });
+            UITheme.setComboBoxPlaceholder(typeFilterBox, "Match Type");
             typeFilterBox.addActionListener(e -> loadData());
             filterPanel.add(typeFilterBox);
             filterPanel.add(backBtn);
@@ -55,26 +56,29 @@ public class MatchPanel extends JPanel {
                 new String[] { "Match ID", "Tourney ID", "P1 ID", "P2 ID", "P1 Score", "P2 Score", "Winner", "Status" },
                 0);
         JTable table = new JTable(tableModel);
+        UITheme.centerTableText(table);
+        // Match ID, Tourney ID, P1 ID, P2 ID, P1 Score, P2 Score, Winner, Status
+        UITheme.setColumnWidths(table, new int[] { 1, 1, 1, 1, 1, 1, 1, 2 });
         add(new JScrollPane(table), BorderLayout.CENTER);
 
         JPanel scorePanel = new JPanel(new FlowLayout());
-        scorePanel.add(new JLabel("Match ID:"));
-        JTextField mIdField = new JTextField(5);
+        JTextField mIdField = new JTextField(8);
+        mIdField.setBorder(BorderFactory.createTitledBorder("Match ID"));
         scorePanel.add(mIdField);
 
-        scorePanel.add(new JLabel("P1 Score:"));
-        JTextField s1Field = new JTextField(5);
+        JTextField s1Field = new JTextField(8);
+        s1Field.setBorder(BorderFactory.createTitledBorder("P1 Score"));
         scorePanel.add(s1Field);
 
-        scorePanel.add(new JLabel("P2 Score:"));
-        JTextField s2Field = new JTextField(5);
+        JTextField s2Field = new JTextField(8);
+        s2Field.setBorder(BorderFactory.createTitledBorder("P2 Score"));
         scorePanel.add(s2Field);
 
-        scorePanel.add(new JLabel("Winner ID:"));
-        JTextField wIdField = new JTextField(5);
+        JTextField wIdField = new JTextField(8);
+        wIdField.setBorder(BorderFactory.createTitledBorder("Winner ID"));
         scorePanel.add(wIdField);
 
-        JButton updateBtn = new JButton("Update Score");
+        JButton updateBtn = UITheme.createPrimaryButton("Update Score");
         scorePanel.add(updateBtn);
 
         if ("ADMIN".equals(currentUser.getRole())) {

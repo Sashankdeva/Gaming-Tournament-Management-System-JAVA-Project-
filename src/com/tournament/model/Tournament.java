@@ -6,12 +6,12 @@ public class Tournament {
     private String game;
     private String type;
     private String status;
-    private int minSkillLevel;
+    private String minSkillLevel;
 
     public Tournament() {
     }
 
-    public Tournament(int id, String name, String game, String type, String status, int minSkillLevel) {
+    public Tournament(int id, String name, String game, String type, String status, String minSkillLevel) {
         this.id = id;
         this.name = name;
         this.game = game;
@@ -60,11 +60,11 @@ public class Tournament {
         this.status = status;
     }
 
-    public int getMinSkillLevel() {
+    public String getMinSkillLevel() {
         return minSkillLevel;
     }
 
-    public void setMinSkillLevel(int minSkillLevel) {
+    public void setMinSkillLevel(String minSkillLevel) {
         this.minSkillLevel = minSkillLevel;
     }
 

@@ -3,6 +3,7 @@ package com.tournament.ui;
 import com.tournament.dao.AdminDAO;
 import com.tournament.dao.UserDAO;
 import com.tournament.model.User;
+import com.tournament.util.UITheme;
 import javax.swing.*;
 import java.awt.*;
 
@@ -11,60 +12,198 @@ public class LoginPanel extends JPanel {
 
     public LoginPanel(MainFrame mainFrame) {
         this.mainFrame = mainFrame;
-        setLayout(new GridBagLayout());
+        setLayout(new BorderLayout());
+        setBackground(UITheme.bgDark);
 
+        JPanel centerContainer = new JPanel(new GridBagLayout());
+        centerContainer.setBackground(UITheme.bgDark);
+
+        // Card panel with rounded look
+        JPanel cardOuter = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                // Glossy gradient for main login card
+                Color lighterBg = new Color(
+                        Math.min(255, UITheme.bgPanel.getRed() + 20),
+                        Math.min(255, UITheme.bgPanel.getGreen() + 20),
+                        Math.min(255, UITheme.bgPanel.getBlue() + 20));
+                GradientPaint cardGradient = new GradientPaint(0, 0, lighterBg, 0, getHeight(), UITheme.bgDark);
+                g2.setPaint(cardGradient);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
+
+                // Outer highlight border
+                g2.setColor(new Color(255, 255, 255, 15));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
+                g2.dispose();
+            }
+        };
+        cardOuter.setOpaque(false);
+        cardOuter.setLayout(new BorderLayout());
+        cardOuter.setBorder(BorderFactory.createEmptyBorder(40, 50, 40, 50));
+        cardOuter.setPreferredSize(new Dimension(420, 520));
+
+        // Inner content with GridBag for precise alignment
+        JPanel card = new JPanel(new GridBagLayout());
+        card.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(10, 10, 10, 10);
-
-        JLabel titleLabel = new JLabel("Welcome Back!");
-        titleLabel.setFont(new Font("Arial", Font.BOLD, 24));
         gbc.gridx = 0;
-        gbc.gridy = 0;
-        gbc.gridwidth = 2;
-        add(titleLabel, gbc);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        gbc.insets = new Insets(0, 0, 0, 0);
 
-        gbc.gridwidth = 1;
-        gbc.gridy = 1;
-        add(new JLabel("Username:"), gbc);
-        JTextField usernameField = new JTextField(15);
-        gbc.gridx = 1;
-        add(usernameField, gbc);
+        int row = 0;
 
-        gbc.gridx = 0;
-        gbc.gridy = 2;
-        add(new JLabel("Password:"), gbc);
-        JPasswordField passwordField = new JPasswordField(15);
-        gbc.gridx = 1;
-        add(passwordField, gbc);
+        // Logo (centered)
+        JPanel logoRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        logoRow.setOpaque(false);
+        JPanel logoCircle = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(UITheme.primaryColor);
+                g2.fillOval(2, 2, 28, 28);
+                g2.setColor(Color.WHITE);
+                g2.setFont(new Font("Segoe UI", Font.BOLD, 16));
+                g2.drawString("G", 9, 22);
+                g2.dispose();
+            }
+        };
+        logoCircle.setOpaque(false);
+        logoCircle.setPreferredSize(new Dimension(32, 32));
+        logoRow.add(logoCircle);
+        JLabel logoLabel = new JLabel("GAMEY");
+        logoLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        logoLabel.setForeground(UITheme.textLight);
+        logoRow.add(logoLabel);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 6, 0);
+        card.add(logoRow, gbc);
 
-        JPanel rolePanel = new JPanel(new FlowLayout());
+        // Title
+        JLabel titleLabel = new JLabel("Welcome Back", SwingConstants.CENTER);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        titleLabel.setForeground(UITheme.textLight);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 4, 0);
+        card.add(titleLabel, gbc);
+
+        // Subtitle
+        JLabel subLabel = new JLabel("Login to manage your tournaments", SwingConstants.CENTER);
+        subLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        subLabel.setForeground(UITheme.textMuted);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 20, 0);
+        card.add(subLabel, gbc);
+
+        // Error label
+        JLabel errorLabel = new JLabel(" ", SwingConstants.CENTER);
+        errorLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        errorLabel.setForeground(UITheme.errorColor);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 6, 0);
+        card.add(errorLabel, gbc);
+
+        // Username label
+        JLabel userLabel = new JLabel("Username");
+        userLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        userLabel.setForeground(UITheme.textMuted);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 4, 0);
+        card.add(userLabel, gbc);
+
+        // Username field
+        JTextField usernameField = UITheme.createTextField("Enter your username");
+        usernameField.setPreferredSize(new Dimension(0, 42));
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 12, 0);
+        card.add(usernameField, gbc);
+
+        // Password label
+        JLabel passLabel = new JLabel("Password");
+        passLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        passLabel.setForeground(UITheme.textMuted);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 4, 0);
+        card.add(passLabel, gbc);
+
+        // Password field
+        JPasswordField passwordField = UITheme.createPasswordField("Enter your password");
+        passwordField.setPreferredSize(new Dimension(0, 42));
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 14, 0);
+        card.add(passwordField, gbc);
+
+        // Role selection
+        JPanel rolePanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 0));
+        rolePanel.setOpaque(false);
         JRadioButton adminRadio = new JRadioButton("Admin");
+        adminRadio.setForeground(UITheme.textLight);
+        adminRadio.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        adminRadio.setOpaque(false);
         JRadioButton userRadio = new JRadioButton("User", true);
+        userRadio.setForeground(UITheme.textLight);
+        userRadio.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        userRadio.setOpaque(false);
         ButtonGroup roleGroup = new ButtonGroup();
         roleGroup.add(adminRadio);
         roleGroup.add(userRadio);
         rolePanel.add(adminRadio);
         rolePanel.add(userRadio);
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 18, 0);
+        card.add(rolePanel, gbc);
 
-        gbc.gridx = 0;
-        gbc.gridy = 3;
-        gbc.gridwidth = 2;
-        add(rolePanel, gbc);
+        // Login button
+        JButton loginButton = UITheme.createPrimaryButton("Login");
+        loginButton.setPreferredSize(new Dimension(0, 42));
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 10, 0);
+        card.add(loginButton, gbc);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout());
-        JButton loginButton = new JButton("Login");
-        JButton registerButton = new JButton("Register");
-        buttonPanel.add(loginButton);
-        buttonPanel.add(registerButton);
+        // Register link
+        JButton registerButton = UITheme.createButton("Create an account", UITheme.bgPanel, new Color(40, 55, 70));
+        registerButton.setForeground(UITheme.primaryColor);
+        registerButton.setPreferredSize(new Dimension(0, 38));
+        gbc.gridy = row++;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        card.add(registerButton, gbc);
 
-        gbc.gridy = 4;
-        add(buttonPanel, gbc);
+        cardOuter.add(card, BorderLayout.CENTER);
+        centerContainer.add(cardOuter);
+        add(centerContainer, BorderLayout.CENTER);
+
+        // Focus card so username placeholder shows
+        SwingUtilities.invokeLater(() -> card.requestFocusInWindow());
 
         registerButton.addActionListener(e -> mainFrame.showPanel("Register"));
 
         loginButton.addActionListener(e -> {
-            String user = usernameField.getText();
+            String user = usernameField.getText().trim();
             String pass = new String(passwordField.getPassword());
+
+            if (user.isEmpty()) {
+                errorLabel.setText("Username is required");
+                return;
+            }
+            if (user.length() < 3) {
+                errorLabel.setText("Username must be at least 3 characters");
+                return;
+            }
+            if (pass.isEmpty()) {
+                errorLabel.setText("Password is required");
+                return;
+            }
+            if (pass.length() < 4) {
+                errorLabel.setText("Password must be at least 4 characters");
+                return;
+            }
+            errorLabel.setText(" ");
+
             boolean authenticated = false;
             String role = adminRadio.isSelected() ? "ADMIN" : "USER";
             User loggedInUser = null;
@@ -74,26 +213,38 @@ public class LoginPanel extends JPanel {
                 UserDAO uDao = new UserDAO();
                 if (dao.authenticate(user, pass)) {
                     authenticated = true;
-                    // Mock admin user with ID -1
-                    loggedInUser = new com.tournament.model.User(-1, user, pass, "ADMIN");
+                    loggedInUser = new User(-1, user, pass, "ADMIN");
                 } else {
                     loggedInUser = uDao.authenticateUser(user, pass, "ADMIN");
                     if (loggedInUser != null)
                         authenticated = true;
                 }
+                if (authenticated && loggedInUser != null) {
+                    String enteredPasskey = JOptionPane.showInputDialog(this,
+                            "Enter your Admin Passkey (4 chars):",
+                            "Admin Verification", JOptionPane.QUESTION_MESSAGE);
+                    if (enteredPasskey == null)
+                        return;
+                    enteredPasskey = enteredPasskey.trim();
+                    String storedPasskey = loggedInUser.getPasskey();
+                    if (storedPasskey != null && storedPasskey.equals(enteredPasskey)) {
+                        com.tournament.util.SessionManager.saveSession(loggedInUser);
+                        mainFrame.initDashboard(loggedInUser);
+                    } else {
+                        errorLabel.setText("Invalid admin passkey!");
+                    }
+                } else {
+                    errorLabel.setText("Invalid username or password");
+                }
             } else {
                 UserDAO dao = new UserDAO();
                 loggedInUser = dao.authenticateUser(user, pass, "USER");
-                if (loggedInUser != null)
-                    authenticated = true;
-            }
-
-            if (authenticated) {
-                // To maintain backward compatibility while supporting User ID passing
-                // Add a new method in mainFrame or update the existing one.
-                mainFrame.initDashboard(loggedInUser);
-            } else {
-                JOptionPane.showMessageDialog(this, "Invalid credentials!", "Error", JOptionPane.ERROR_MESSAGE);
+                if (loggedInUser != null) {
+                    com.tournament.util.SessionManager.saveSession(loggedInUser);
+                    mainFrame.initDashboard(loggedInUser);
+                } else {
+                    errorLabel.setText("Invalid username or password");
+                }
             }
         });
     }

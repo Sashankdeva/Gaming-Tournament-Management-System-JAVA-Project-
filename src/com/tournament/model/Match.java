@@ -9,6 +9,9 @@ public class Match {
     private int participant2Score;
     private Integer winnerId;
     private String status;
+    private int round;
+    private Integer nextMatchId;
+    private String matchDate;
 
     public Match() {
     }
@@ -75,5 +78,29 @@ public class Match {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public int getRound() {
+        return round;
+    }
+
+    public void setRound(int round) {
+        this.round = round;
+    }
+
+    public Integer getNextMatchId() {
+        return nextMatchId;
+    }
+
+    public void setNextMatchId(Integer nextMatchId) {
+        this.nextMatchId = nextMatchId;
+    }
+
+    public String getMatchDate() {
+        return matchDate;
+    }
+
+    public void setMatchDate(String matchDate) {
+        this.matchDate = matchDate;
     }
 }

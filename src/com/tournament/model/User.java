@@ -5,6 +5,7 @@ public class User {
     private String username;
     private String password;
     private String role; // "USER" or "ADMIN"
+    private String passkey; // 4-char alphanumeric passkey for ADMIN
 
     public User() {
     }
@@ -46,5 +47,13 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getPasskey() {
+        return passkey;
+    }
+
+    public void setPasskey(String passkey) {
+        this.passkey = passkey;
     }
 }

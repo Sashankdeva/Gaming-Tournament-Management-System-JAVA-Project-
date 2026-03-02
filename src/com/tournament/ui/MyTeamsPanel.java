@@ -8,6 +8,7 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.List;
+import com.tournament.util.UITheme;
 
 public class MyTeamsPanel extends JPanel {
     private TeamDAO teamDAO = new TeamDAO();
@@ -16,16 +17,14 @@ public class MyTeamsPanel extends JPanel {
     public MyTeamsPanel(MainFrame mainFrame, User currentUser) {
         setLayout(new BorderLayout());
 
-        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JButton backBtn = new JButton("Back");
-        backBtn.addActionListener(e -> mainFrame.showPanel("Dashboard"));
-        topPanel.add(backBtn);
+        JPanel topContainer = new JPanel(new BorderLayout());
+        topContainer.setBorder(BorderFactory.createEmptyBorder(20, 20, 10, 20));
 
         JLabel titleLabel = new JLabel("Teams I Belong To");
-        titleLabel.setFont(new Font("Arial", Font.BOLD, 18));
-        topPanel.add(titleLabel);
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        topContainer.add(titleLabel, BorderLayout.NORTH);
 
-        add(topPanel, BorderLayout.NORTH);
+        add(topContainer, BorderLayout.NORTH);
 
         tableModel = new DefaultTableModel(new String[] { "Team ID", "Team Name", "Game", "Total Wins" }, 0) {
             @Override
@@ -34,7 +33,16 @@ public class MyTeamsPanel extends JPanel {
             }
         };
         JTable table = new JTable(tableModel);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        table.getTableHeader().setReorderingAllowed(false);
+        UITheme.centerTableText(table);
+        // Team ID, Team Name, Game, Total Wins
+        UITheme.setColumnWidths(table, new int[] { 1, 4, 3, 2 });
+
+        JPanel tableContainer = new JPanel(new BorderLayout());
+        tableContainer.setBorder(BorderFactory.createEmptyBorder(10, 20, 20, 20));
+        tableContainer.add(new JScrollPane(table), BorderLayout.CENTER);
+
+        add(tableContainer, BorderLayout.CENTER);
 
         loadData(currentUser.getId());
     }

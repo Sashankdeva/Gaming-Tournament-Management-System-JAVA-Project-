@@ -2,6 +2,7 @@ package com.tournament.ui;
 
 import javax.swing.*;
 import java.awt.*;
+import com.tournament.util.UITheme;
 
 public class DashboardPanel extends JPanel {
     private com.tournament.model.User currentUser;
@@ -18,24 +19,25 @@ public class DashboardPanel extends JPanel {
         JPanel menuPanel = new JPanel(new GridLayout(3, 2, 20, 20));
         menuPanel.setBorder(BorderFactory.createEmptyBorder(50, 50, 50, 50));
 
-        JButton manageBtn = new JButton("Manage Participants");
-        JButton tourneyBtn = new JButton(role.equals("ADMIN") ? "Manage Tournaments" : "View Tournaments");
-        JButton matchBtn = new JButton(role.equals("ADMIN") ? "Manage Matches" : "View Matches");
-        JButton myTeamsBtn = new JButton("My Teams");
-        JButton leaderboardBtn = new JButton("View Leaderboard");
-        JButton logoutBtn = new JButton("Logout");
+        JButton manageBtn = UITheme.createPrimaryButton("Manage Participants");
+        JButton tourneyBtn = UITheme
+                .createPrimaryButton(role.equals("ADMIN") ? "Manage Tournaments" : "View Tournaments");
+        JButton fixtureBtn = UITheme.createPrimaryButton(role.equals("ADMIN") ? "Manage Fixtures" : "View Fixtures");
+        JButton myTeamsBtn = UITheme.createPrimaryButton("My Teams");
+        JButton leaderboardBtn = UITheme.createPrimaryButton("View Leaderboard");
+        JButton logoutBtn = UITheme.createButton("Logout", UITheme.errorColor, new Color(200, 50, 50));
 
         manageBtn.addActionListener(e -> mainFrame.showPanel("Manage"));
         tourneyBtn.addActionListener(e -> {
             // Re-initialize TournamentPanel with user to show/hide admin controls
             mainFrame.showTournamentPanel(currentUser);
         });
-        matchBtn.addActionListener(e -> mainFrame.showPanel("Matches"));
+        fixtureBtn.addActionListener(e -> mainFrame.showFixturePanel(currentUser));
         myTeamsBtn.addActionListener(e -> mainFrame.showPanel("My Teams"));
         leaderboardBtn.addActionListener(e -> mainFrame.showPanel("Leaderboard"));
         logoutBtn.addActionListener(e -> mainFrame.showPanel("Login"));
 
-        // Only Admins get the unified Manage Participants button
+        // Only Admins get the Manage Participants button
         if ("ADMIN".equals(role)) {
             menuPanel.add(manageBtn);
         } else {
@@ -43,7 +45,7 @@ public class DashboardPanel extends JPanel {
         }
 
         menuPanel.add(tourneyBtn);
-        menuPanel.add(matchBtn);
+        menuPanel.add(fixtureBtn);
         menuPanel.add(leaderboardBtn);
         menuPanel.add(logoutBtn);
 

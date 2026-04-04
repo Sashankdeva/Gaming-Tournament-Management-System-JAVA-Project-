@@ -6,6 +6,7 @@ import com.tournament.model.Player;
 import com.tournament.model.Team;
 import com.tournament.model.User;
 import com.tournament.util.UITheme;
+import com.tournament.util.RankManager;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -31,7 +32,7 @@ public class ProfilePanel extends JPanel {
 
         headerPanel.add(Box.createRigidArea(new Dimension(0, 8)));
 
-        JLabel usernameLabel = new JLabel("Username:  " + currentUser.getUsername());
+        JLabel usernameLabel = new JLabel("User ID:  " + currentUser.getUserId());
         usernameLabel.setFont(UITheme.mainFont);
         usernameLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         headerPanel.add(usernameLabel);
@@ -48,6 +49,78 @@ public class ProfilePanel extends JPanel {
         JPanel contentPanel = new JPanel();
         contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
         contentPanel.setBorder(BorderFactory.createEmptyBorder(0, 30, 30, 30));
+        // === Register for Game Section ===
+        if ("USER".equals(currentUser.getRole())) {
+            JPanel registerGamePanel = new JPanel();
+            registerGamePanel.setLayout(new BoxLayout(registerGamePanel, BoxLayout.Y_AXIS));
+            registerGamePanel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createTitledBorder(
+                            BorderFactory.createLineBorder(UITheme.bdColor),
+                            "Register for a Game",
+                            javax.swing.border.TitledBorder.DEFAULT_JUSTIFICATION,
+                            javax.swing.border.TitledBorder.DEFAULT_POSITION,
+                            UITheme.boldFont,
+                            UITheme.textMuted),
+                    BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+            registerGamePanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+            JPanel regFields = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
+            regFields.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+            JComboBox<String> regGameBox = new JComboBox<>();
+            regGameBox.addItem("Select Game");
+            for (String g : RankManager.getGames())
+                regGameBox.addItem(g);
+            UITheme.setComboBoxPlaceholder(regGameBox, "Game");
+            regFields.add(regGameBox);
+
+            JComboBox<String> regRankBox = new JComboBox<>();
+            regRankBox.addItem("Select Rank");
+            UITheme.setComboBoxPlaceholder(regRankBox, "Rank");
+            regFields.add(regRankBox);
+
+            regGameBox.addActionListener(e -> {
+                regRankBox.removeAllItems();
+                regRankBox.addItem("Select Rank");
+                String selGame = (String) regGameBox.getSelectedItem();
+                if (selGame != null && !selGame.equals("Select Game")) {
+                    for (String rank : RankManager.getExactRanks(selGame)) {
+                        regRankBox.addItem(rank);
+                    }
+                }
+            });
+
+            JButton regBtn = UITheme.createPrimaryButton("Register");
+            regBtn.addActionListener(e -> {
+                String selGame = (String) regGameBox.getSelectedItem();
+                String selRank = (String) regRankBox.getSelectedItem();
+                if (selGame == null || selGame.equals("Select Game")) {
+                    JOptionPane.showMessageDialog(this, "Please select a game.", "Error", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                if (selRank == null || selRank.equals("Select Rank")) {
+                    JOptionPane.showMessageDialog(this, "Please select your rank.", "Error", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                if (playerDAO.isPlayerRegisteredForGame(currentUser.getId(), selGame)) {
+                    JOptionPane.showMessageDialog(this, "You are already registered for " + selGame + ".", "Info",
+                            JOptionPane.INFORMATION_MESSAGE);
+                    return;
+                }
+                Player newPlayer = new Player(0, currentUser.getUserId(), selGame, selRank);
+                newPlayer.setUserId(currentUser.getId());
+                playerDAO.addPlayer(newPlayer);
+                JOptionPane.showMessageDialog(this, "Registered for " + selGame + " as " + selRank + "!", "Success",
+                        JOptionPane.INFORMATION_MESSAGE);
+                // Refresh the profile panel
+                mainFrame.refreshPanel("Profile");
+            });
+            regFields.add(regBtn);
+
+            registerGamePanel.add(regFields);
+            contentPanel.add(registerGamePanel);
+            contentPanel.add(Box.createRigidArea(new Dimension(0, 15)));
+        }
 
         // === Game Stats Section ===
         JLabel gameStatsTitle = new JLabel("Game Statistics");

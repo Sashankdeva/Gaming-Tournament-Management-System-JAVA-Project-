@@ -25,17 +25,12 @@ public class RegisterPanel extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-                // Glossy gradient for main register card
-                Color lighterBg = new Color(
-                        Math.min(255, UITheme.bgPanel.getRed() + 20),
-                        Math.min(255, UITheme.bgPanel.getGreen() + 20),
-                        Math.min(255, UITheme.bgPanel.getBlue() + 20));
-                GradientPaint cardGradient = new GradientPaint(0, 0, lighterBg, 0, getHeight(), UITheme.bgDark);
-                g2.setPaint(cardGradient);
+                // Flat solid card background
+                g2.setColor(UITheme.bgPanel);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
 
-                // Outer highlight border
-                g2.setColor(new Color(255, 255, 255, 15));
+                // Subtle border
+                g2.setColor(UITheme.bdColor);
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
                 g2.dispose();
             }
@@ -43,9 +38,8 @@ public class RegisterPanel extends JPanel {
         cardOuter.setOpaque(false);
         cardOuter.setLayout(new BorderLayout());
         cardOuter.setBorder(BorderFactory.createEmptyBorder(35, 50, 35, 50));
-        cardOuter.setPreferredSize(new Dimension(440, 600));
+        cardOuter.setPreferredSize(new Dimension(460, 660));
 
-        // GridBag for precise alignment
         JPanel card = new JPanel(new GridBagLayout());
         card.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
@@ -78,22 +72,20 @@ public class RegisterPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 4, 0);
         card.add(errorLabel, gbc);
 
-        // Username label
-        JLabel userLabel = new JLabel("Username");
+        // User ID
+        JLabel userLabel = new JLabel("User ID");
         userLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         userLabel.setForeground(UITheme.textMuted);
         gbc.gridy = row++;
         gbc.insets = new Insets(0, 0, 4, 0);
         card.add(userLabel, gbc);
 
-        // Username field
-        JTextField usernameField = UITheme.createTextField("Choose a username");
+        JTextField usernameField = UITheme.createTextField("Choose a User ID");
         usernameField.setPreferredSize(new Dimension(0, 42));
         gbc.gridy = row++;
         gbc.insets = new Insets(0, 0, 3, 0);
         card.add(usernameField, gbc);
 
-        // Username hint
         JLabel userHint = new JLabel("Min 3 characters, letters, numbers & underscore only");
         userHint.setFont(new Font("Segoe UI", Font.ITALIC, 11));
         userHint.setForeground(UITheme.textMuted);
@@ -101,7 +93,7 @@ public class RegisterPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 10, 0);
         card.add(userHint, gbc);
 
-        // Password label
+        // Password
         JLabel passLabel = new JLabel("Password");
         passLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         passLabel.setForeground(UITheme.textMuted);
@@ -109,14 +101,12 @@ public class RegisterPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 4, 0);
         card.add(passLabel, gbc);
 
-        // Password field
         JPasswordField passwordField = UITheme.createPasswordField("Choose a password");
         passwordField.setPreferredSize(new Dimension(0, 42));
         gbc.gridy = row++;
         gbc.insets = new Insets(0, 0, 3, 0);
         card.add(passwordField, gbc);
 
-        // Password hint
         JLabel passHint = new JLabel("Min 6 characters, must contain a letter and a number");
         passHint.setFont(new Font("Segoe UI", Font.ITALIC, 11));
         passHint.setForeground(UITheme.textMuted);
@@ -124,7 +114,7 @@ public class RegisterPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 12, 0);
         card.add(passHint, gbc);
 
-        // Admin-only fields panel (appears before role selector)
+        // ── Role selector ──────────────────────────────────────────
         JRadioButton adminRadio = new JRadioButton("Admin");
         adminRadio.setForeground(UITheme.textLight);
         adminRadio.setFont(new Font("Segoe UI", Font.PLAIN, 13));
@@ -177,10 +167,15 @@ public class RegisterPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 12, 0);
         card.add(adminFieldsPanel, gbc);
 
-        adminRadio.addActionListener(e -> adminFieldsPanel.setVisible(true));
-        userRadio.addActionListener(e -> adminFieldsPanel.setVisible(false));
+        // Wire role radios
+        adminRadio.addActionListener(e -> {
+            adminFieldsPanel.setVisible(true);
+        });
+        userRadio.addActionListener(e -> {
+            adminFieldsPanel.setVisible(false);
+        });
 
-        // Role selector (below admin fields)
+        // Role panel
         JPanel rolePanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 0));
         rolePanel.setOpaque(false);
         rolePanel.add(adminRadio);
@@ -218,16 +213,17 @@ public class RegisterPanel extends JPanel {
             String pass = new String(passwordField.getPassword());
             String role = adminRadio.isSelected() ? "ADMIN" : "USER";
 
+            // ── Validation ──────────────────────────────────────────
             if (user.isEmpty()) {
-                errorLabel.setText("Username is required");
+                errorLabel.setText("User ID is required");
                 return;
             }
             if (user.length() < 3) {
-                errorLabel.setText("Username must be at least 3 characters");
+                errorLabel.setText("User ID must be at least 3 characters");
                 return;
             }
             if (!user.matches("[a-zA-Z0-9_]+")) {
-                errorLabel.setText("Username: letters, numbers, underscore only");
+                errorLabel.setText("User ID: letters, numbers, underscore only");
                 return;
             }
             if (pass.isEmpty()) {
@@ -266,13 +262,17 @@ public class RegisterPanel extends JPanel {
                     errorLabel.setText("Passkey already taken, choose another");
                     return;
                 }
+            } else {
+                // User accounts: no game/rank validation at registration
+                // Users will register for games via their Profile tab
             }
 
-            if (dao.getUserByUsername(user) != null) {
-                errorLabel.setText("Username '" + user + "' is already taken");
+            if (dao.getUserByUserId(user) != null) {
+                errorLabel.setText("User ID '" + user + "' is already taken");
                 return;
             }
 
+            // ── Create user account ─────────────────────────────────
             User newUser = new User(0, user, pass, role);
             newUser.setPasskey(passkey);
             dao.registerUser(newUser);

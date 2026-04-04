@@ -106,7 +106,7 @@ public class TournamentDAO {
     }
 
     public void addParticipant(int tournamentId, int participantId) {
-        String sql = "INSERT INTO tournament_participants (tournament_id, participant_id) VALUES (?, ?)";
+        String sql = "INSERT IGNORE INTO tournament_participants (tournament_id, participant_id) VALUES (?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
                 PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, tournamentId);
@@ -142,7 +142,8 @@ public class TournamentDAO {
             stmt.setInt(1, tournamentId);
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
-                    players.add(new Player(rs.getInt("id"), rs.getString("name"), rs.getString("game"),
+                    // user_id not in this query — pass 0 as placeholder
+                    players.add(new Player(rs.getInt("id"), 0, rs.getString("name"), rs.getString("game"),
                             rs.getString("skillLevel"), rs.getBoolean("is_banned"), rs.getInt("points")));
                 }
             }
@@ -427,6 +428,110 @@ public class TournamentDAO {
         }
     }
 
+    /**
+     * Returns true if the given participant (player or team) is already enrolled in
+     * the tournament.
+     */
+    public boolean isParticipantInTournament(int tournamentId, int participantId) {
+        String sql = "SELECT COUNT(*) FROM tournament_participants WHERE tournament_id = ? AND participant_id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, tournamentId);
+            stmt.setInt(2, participantId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next())
+                    return rs.getInt(1) > 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    /**
+     * For TEAM tournaments: checks whether any player belonging to teamId is
+     * already enrolled in tournamentId via a different team. Returns null if safe;
+     * returns the blocking team name if there is a conflict.
+     */
+    public String getConflictingTeamName(int tournamentId, int newTeamId) {
+        // Get all players in the new team
+        TeamDAO tDao = new TeamDAO();
+        List<Player> newTeamPlayers = tDao.getPlayersInTeam(newTeamId);
+        if (newTeamPlayers.isEmpty())
+            return null;
+
+        // Get all teams already registered in the tournament
+        List<Team> registeredTeams = getTeamParticipants(tournamentId);
+        for (Team registeredTeam : registeredTeams) {
+            if (registeredTeam.getId() == newTeamId)
+                continue; // same team — caught by duplicate check elsewhere
+            List<Player> registeredPlayers = tDao.getPlayersInTeam(registeredTeam.getId());
+            for (Player rp : registeredPlayers) {
+                for (Player np : newTeamPlayers) {
+                    if (rp.getId() == np.getId()) {
+                        return registeredTeam.getName(); // conflict found
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Calculates tournament-scoped points for every participant based on
+     * match outcomes within this tournament only. Returns a map of
+     * participantId -> points. Does NOT modify global player/team points.
+     */
+    public java.util.Map<Integer, Integer> calculatePointsForTournament(int tournamentId) {
+        // Fetch tournament game for point rules
+        String metaSql = "SELECT type, game FROM tournaments WHERE id = ?";
+        String game = null;
+        try (Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(metaSql)) {
+            stmt.setInt(1, tournamentId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    game = rs.getString("game");
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return new java.util.HashMap<>();
+        }
+
+        int winPts = com.tournament.util.PointsRules.getWinPoints(game);
+
+        // Tally points per participant from completed matches in this tournament
+        String matchSql = "SELECT winner_id, participant1_id, participant2_id FROM matches "
+                + "WHERE tournament_id = ? AND status = 'Completed' AND winner_id IS NOT NULL";
+        java.util.Map<Integer, Integer> pointsMap = new java.util.HashMap<>();
+
+        // Initialize all participants with 0 points
+        List<Integer> allParticipants = getParticipants(tournamentId);
+        for (int pid : allParticipants) {
+            pointsMap.put(pid, 0);
+        }
+
+        try (Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(matchSql)) {
+            stmt.setInt(1, tournamentId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    int winnerId = rs.getInt("winner_id");
+                    int p1 = rs.getInt("participant1_id");
+                    int p2 = rs.getInt("participant2_id");
+                    pointsMap.merge(winnerId, winPts, Integer::sum);
+                    // Ensure loser also appears in map with 0 if not already set
+                    int loserId = (winnerId == p1) ? p2 : p1;
+                    pointsMap.putIfAbsent(loserId, 0);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return pointsMap;
+    }
+
     public void generateSemis(int tournamentId, String tourneyType, String game) {
         // Delete existing matches
         try (Connection conn = DatabaseConnection.getConnection();
@@ -437,19 +542,15 @@ public class TournamentDAO {
             e.printStackTrace();
         }
 
-        List<Integer> topIds = new ArrayList<>();
-        if ("Solo".equalsIgnoreCase(tourneyType)) {
-            PlayerDAO pDao = new PlayerDAO();
-            List<com.tournament.model.Player> top = pDao.getTopPlayers(game);
-            for (int i = 0; i < Math.min(4, top.size()); i++) {
-                topIds.add(top.get(i).getId());
-            }
-        } else {
-            TeamDAO tDao = new TeamDAO();
-            List<com.tournament.model.Team> top = tDao.getTopTeams(game);
-            for (int i = 0; i < Math.min(4, top.size()); i++) {
-                topIds.add(top.get(i).getId());
-            }
+        // #5: Use tournament-scoped standings (not global) for top 4
+        java.util.Map<Integer, Integer> pointsMap = calculatePointsForTournament(tournamentId);
+        // Sort participants by tournament-scoped points descending
+        List<java.util.Map.Entry<Integer, Integer>> sorted = new java.util.ArrayList<>(pointsMap.entrySet());
+        sorted.sort((a, b) -> b.getValue() - a.getValue());
+
+        List<Integer> topIds = new java.util.ArrayList<>();
+        for (int i = 0; i < Math.min(4, sorted.size()); i++) {
+            topIds.add(sorted.get(i).getKey());
         }
 
         if (topIds.size() < 2)

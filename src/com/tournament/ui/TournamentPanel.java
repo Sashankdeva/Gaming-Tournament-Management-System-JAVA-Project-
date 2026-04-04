@@ -12,6 +12,7 @@ import java.awt.*;
 import java.util.List;
 import com.tournament.util.RankManager;
 import com.tournament.util.UITheme;
+import com.tournament.dao.PlayerDAO;
 
 public class TournamentPanel extends JPanel {
     private TournamentDAO dao = new TournamentDAO();
@@ -20,7 +21,10 @@ public class TournamentPanel extends JPanel {
     private JComboBox<String> statusFilterBox;
     private JComboBox<String> gameFilterBox;
     private JComboBox<String> typeFilterBox;
-    private JComboBox<String> minSkillFilterBox;
+    // minSkillFilterBox removed per requirement
+    private DefaultTableModel pointsTableModel;
+    private JPanel statsContainer; // holds the stats cards, rebuilt on refresh
+    private javax.swing.Timer refreshTimer;
 
     private com.tournament.model.User currentUser;
 
@@ -34,30 +38,46 @@ public class TournamentPanel extends JPanel {
             // --- Manage Tab ---
             JPanel managePanel = new JPanel(new BorderLayout());
 
-            JPanel formPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 10));
-            formPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+            // Top form: row 1 = create fields, row 2 = action buttons
+            JPanel topFormContainer = new JPanel();
+            topFormContainer.setLayout(new BoxLayout(topFormContainer, BoxLayout.Y_AXIS));
+            topFormContainer.setBorder(BorderFactory.createEmptyBorder(10, 10, 5, 10));
+
+            JPanel createRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
 
             JTextField nameField = UITheme.createTextField("Tournament Name");
             nameField.setColumns(10);
-            formPanel.add(nameField);
+            createRow.add(nameField);
 
-            JComboBox<String> gameBox = new JComboBox<>(RankManager.getGames().toArray(new String[0]));
+            JComboBox<String> gameBox = new JComboBox<>();
+            gameBox.addItem("Select Game");
+            for (String g : RankManager.getGames())
+                gameBox.addItem(g);
             UITheme.setComboBoxPlaceholder(gameBox, "Game");
-            formPanel.add(gameBox);
+            createRow.add(gameBox);
 
             JComboBox<String> typeBox = new JComboBox<>();
+            typeBox.addItem("Select Type");
             UITheme.setComboBoxPlaceholder(typeBox, "Type");
-            formPanel.add(typeBox);
+            createRow.add(typeBox);
 
-            JComboBox<String> minSkillBox = new JComboBox<>(
-                    RankManager.getBasicRanks((String) gameBox.getSelectedItem()).toArray(new String[0]));
+            JComboBox<String> minSkillBox = new JComboBox<>();
+            minSkillBox.addItem("Select Rank");
+            for (String r : RankManager.getBasicRanks((String) gameBox.getSelectedItem()))
+                minSkillBox.addItem(r);
             UITheme.setComboBoxPlaceholder(minSkillBox, "Min Skill");
-            formPanel.add(minSkillBox);
+            createRow.add(minSkillBox);
+
+            JButton addBtn = UITheme.createPrimaryButton("Create Tournament");
+            createRow.add(addBtn);
+
+            topFormContainer.add(createRow);
 
             Runnable updateTypeBox = () -> {
                 String selectedGame = (String) gameBox.getSelectedItem();
                 String currentType = (String) typeBox.getSelectedItem();
                 typeBox.removeAllItems();
+                typeBox.addItem("Select Type");
                 if (selectedGame != null && (selectedGame.toLowerCase().contains("fortnite")
                         || selectedGame.toLowerCase().contains("pubg"))) {
                     typeBox.addItem("Solo");
@@ -80,23 +100,22 @@ public class TournamentPanel extends JPanel {
 
             gameBox.addActionListener(e -> {
                 minSkillBox.removeAllItems();
+                minSkillBox.addItem("Select Rank");
                 for (String rank : RankManager.getBasicRanks((String) gameBox.getSelectedItem())) {
                     minSkillBox.addItem(rank);
                 }
                 updateTypeBox.run();
             });
 
-            JButton addBtn = UITheme.createPrimaryButton("Create Tournament");
-            formPanel.add(addBtn);
-
-            JButton changeStatusBtn = UITheme.createPrimaryButton("Change Status");
-            formPanel.add(changeStatusBtn);
+            JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
 
             JButton deleteTournamentBtn = UITheme.createButton("Delete Tournament", UITheme.errorColor,
                     new Color(200, 50, 50));
-            formPanel.add(deleteTournamentBtn);
+            actionRow.add(deleteTournamentBtn);
 
-            managePanel.add(formPanel, BorderLayout.NORTH);
+            topFormContainer.add(actionRow);
+
+            managePanel.add(topFormContainer, BorderLayout.NORTH);
 
             tableModel = new DefaultTableModel(
                     new String[] { "ID", "Name", "Game", "Type", "Status", "Min Skill", "Participants" },
@@ -109,12 +128,36 @@ public class TournamentPanel extends JPanel {
             table = new JTable(tableModel);
             UITheme.centerTableText(table);
             UITheme.setColumnWidths(table, new int[] { 1, 4, 3, 1, 2, 2, 1 });
+            table.setRowHeight(40);
+            table.setIntercellSpacing(new Dimension(1, 6));
 
             // Status pill badge renderer
             table.getColumnModel().getColumn(4).setCellRenderer(new StatusPillRenderer());
 
             JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
             splitPane.setTopComponent(new JScrollPane(table));
+            
+            // Track if user has manually moved the divider — if so, don't auto-reset it
+            splitPane.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, evt -> {
+                if (splitPane.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI) {
+                    java.awt.Component dividerComp = ((javax.swing.plaf.basic.BasicSplitPaneUI) splitPane.getUI()).getDivider();
+                    if (dividerComp != null) {
+                        boolean alreadyAdded = java.util.Arrays.stream(dividerComp.getMouseListeners())
+                                .anyMatch(ml -> ml.getClass().getSimpleName().equals("DividerDragListener"));
+                        if (!alreadyAdded) {
+                            dividerComp.addMouseListener(new java.awt.event.MouseAdapter() {
+                                @Override
+                                public void mouseReleased(java.awt.event.MouseEvent e) {
+                                    splitPane.putClientProperty("dividerManuallySet", Boolean.TRUE);
+                                }
+
+                                @Override
+                                public String toString() { return "DividerDragListener"; }
+                            });
+                        }
+                    }
+                }
+            });
 
             JPanel bottomPanel = new JPanel(new BorderLayout());
 
@@ -127,8 +170,9 @@ public class TournamentPanel extends JPanel {
             };
             JTable participantTable = new JTable(participantTableModel);
             UITheme.centerTableText(participantTable);
-            // ID, Name, Game, Rank/Wins, Points
             UITheme.setColumnWidths(participantTable, new int[] { 1, 4, 3, 2, 2 });
+            participantTable.setRowHeight(40);
+            participantTable.setIntercellSpacing(new Dimension(1, 6));
             bottomPanel.add(new JScrollPane(participantTable), BorderLayout.CENTER);
 
             JPanel participantControlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -141,9 +185,25 @@ public class TournamentPanel extends JPanel {
             JButton addParticipantBtn = UITheme.createPrimaryButton("Add Participant");
             participantControlPanel.add(addParticipantBtn);
 
+            JButton removeParticipantBtn = UITheme.createButton("Remove", UITheme.errorColor, new Color(200, 50, 50));
+            participantControlPanel.add(removeParticipantBtn);
+
+            removeParticipantBtn.addActionListener(e -> {
+                int selRow = participantTable.getSelectedRow();
+                int tRow = table.getSelectedRow();
+                if (selRow < 0 || tRow < 0) {
+                    JOptionPane.showMessageDialog(this, "Select a tournament and then a participant to remove.");
+                    return;
+                }
+                int tournamentId = Integer.parseInt(table.getValueAt(tRow, 0).toString());
+                int participantId = Integer.parseInt(participantTable.getValueAt(selRow, 0).toString());
+                dao.removeParticipant(tournamentId, participantId);
+                loadParticipants(tRow, participantTableModel);
+            });
+
             bottomPanel.add(participantControlPanel, BorderLayout.NORTH);
             splitPane.setBottomComponent(bottomPanel);
-            splitPane.setDividerLocation(200);
+            splitPane.setResizeWeight(0.0);
 
             managePanel.add(splitPane, BorderLayout.CENTER);
 
@@ -205,9 +265,18 @@ public class TournamentPanel extends JPanel {
                 try {
                     int participantId = Integer.parseInt(idStr);
                     int tournamentId = Integer.parseInt(table.getValueAt(row, 0).toString());
-
-                    // Check if participant is banned before allowing enrollment
                     String tournamentType = table.getValueAt(row, 3).toString();
+
+                    // --- Duplicate check ---
+                    if (dao.isParticipantInTournament(tournamentId, participantId)) {
+                        String entity = "Solo".equalsIgnoreCase(tournamentType) ? "Player" : "Team";
+                        JOptionPane.showMessageDialog(this,
+                                entity + " is already added to this tournament.",
+                                "Duplicate Entry", JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+
+                    // --- Ban check ---
                     if ("Solo".equalsIgnoreCase(tournamentType)) {
                         com.tournament.model.Player p = new com.tournament.dao.PlayerDAO().getPlayerById(participantId);
                         if (p != null && p.isBanned()) {
@@ -229,6 +298,17 @@ public class TournamentPanel extends JPanel {
                                     "Enrollment Blocked", JOptionPane.ERROR_MESSAGE);
                             return;
                         }
+
+                        // --- Player multi-team constraint ---
+                        String conflictTeam = dao.getConflictingTeamName(tournamentId, participantId);
+                        if (conflictTeam != null) {
+                            JOptionPane.showMessageDialog(this,
+                                    "Cannot add this team: one or more of its players is already\n"
+                                            + "registered in this tournament via team '" + conflictTeam + "'.\n"
+                                            + "A player cannot participate in multiple teams per tournament.",
+                                    "Player Conflict", JOptionPane.ERROR_MESSAGE);
+                            return;
+                        }
                     }
 
                     dao.addParticipant(tournamentId, participantId);
@@ -241,11 +321,14 @@ public class TournamentPanel extends JPanel {
             });
 
             addBtn.addActionListener(e -> {
-                String name = nameField.getText();
+                String name = nameField.getText().trim();
                 String game = (String) gameBox.getSelectedItem();
                 String type = (String) typeBox.getSelectedItem();
                 String minSkillLevel = (String) minSkillBox.getSelectedItem();
-                if (!name.isEmpty() && game != null && minSkillLevel != null) {
+                boolean validGame = game != null && !game.equals("Select Game");
+                boolean validType = type != null && !type.equals("Select Type");
+                boolean validSkill = minSkillLevel != null && !minSkillLevel.equals("Select Rank");
+                if (!name.isEmpty() && validGame && validType && validSkill) {
                     try {
                         dao.addTournament(new Tournament(0, name, game, type, "Upcoming", minSkillLevel));
                         nameField.setText("");
@@ -257,25 +340,6 @@ public class TournamentPanel extends JPanel {
                     }
                 } else {
                     JOptionPane.showMessageDialog(this, "Please fill all fields.");
-                }
-            });
-
-            changeStatusBtn.addActionListener(e -> {
-                int row = table.getSelectedRow();
-                if (row < 0) {
-                    JOptionPane.showMessageDialog(this, "Select a tournament first.");
-                    return;
-                }
-                int tournamentId = Integer.parseInt(table.getValueAt(row, 0).toString());
-                String currentStatus = table.getValueAt(row, 4).toString();
-                String[] options = { "Upcoming", "Ongoing", "Completed" };
-                String newStatus = (String) JOptionPane.showInputDialog(this,
-                        "Current Status: " + currentStatus + "\nSelect new status:",
-                        "Change Tournament Status", JOptionPane.PLAIN_MESSAGE,
-                        null, options, currentStatus);
-                if (newStatus != null && !newStatus.equals(currentStatus)) {
-                    dao.updateTournamentStatus(tournamentId, newStatus);
-                    loadData();
                 }
             });
 
@@ -293,6 +357,10 @@ public class TournamentPanel extends JPanel {
                         "Confirm Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (confirm == JOptionPane.YES_OPTION) {
                     dao.deleteTournament(tournamentId);
+                    // Clear preview table immediately
+                    participantTableModel.setRowCount(0);
+                    participantControlPanel
+                            .setBorder(BorderFactory.createTitledBorder("Manage Participants for Selected Tournament"));
                     loadData();
                 }
             });
@@ -304,7 +372,10 @@ public class TournamentPanel extends JPanel {
 
             JPanel browseTopWrapper = new JPanel();
             browseTopWrapper.setLayout(new BoxLayout(browseTopWrapper, BoxLayout.Y_AXIS));
-            browseTopWrapper.add(createStatsPanel());
+            statsContainer = new JPanel(new BorderLayout());
+            statsContainer.setOpaque(false);
+            statsContainer.add(createStatsPanel(), BorderLayout.CENTER);
+            browseTopWrapper.add(statsContainer);
             JPanel browseTopPanel = createFilterPanel();
             browseTopWrapper.add(browseTopPanel);
             browsePanel.add(browseTopWrapper, BorderLayout.NORTH);
@@ -312,22 +383,31 @@ public class TournamentPanel extends JPanel {
             JTable browseTable = new JTable(tableModel);
             UITheme.centerTableText(browseTable);
             UITheme.setColumnWidths(browseTable, new int[] { 1, 4, 3, 1, 2, 2, 1 });
+            browseTable.setRowHeight(40);
+            browseTable.setIntercellSpacing(new Dimension(1, 6));
             browseTable.getColumnModel().getColumn(4).setCellRenderer(new StatusPillRenderer());
             browsePanel.add(new JScrollPane(browseTable), BorderLayout.CENTER);
 
             tabbedPane.addTab("Browse", browsePanel);
 
+            // --- Points Table Tab ---
+            tabbedPane.addTab("Points Table", createPointsTablePanel());
+
             add(tabbedPane, BorderLayout.CENTER);
             tabbedPane.setSelectedIndex(1); // Default to Browse tab
 
         } else {
-            // Filter and Join functionality for USERS
-            JPanel topPanel = new JPanel(new BorderLayout());
+            // Filter and Join functionality for USERS — shown as a tabbed pane
+            JTabbedPane userTabs = new JTabbedPane();
+
+            // --- Browse/Join panel ---
+            JPanel browseJoinPanel = new JPanel(new BorderLayout());
 
             JPanel userControlPanel = new JPanel(new BorderLayout());
-
-            // Stats cards at top for user
-            userControlPanel.add(createStatsPanel(), BorderLayout.NORTH);
+            statsContainer = new JPanel(new BorderLayout());
+            statsContainer.setOpaque(false);
+            statsContainer.add(createStatsPanel(), BorderLayout.CENTER);
+            userControlPanel.add(statsContainer, BorderLayout.NORTH);
 
             JPanel joinAndFilterPanel = new JPanel();
             joinAndFilterPanel.setLayout(new BoxLayout(joinAndFilterPanel, BoxLayout.Y_AXIS));
@@ -343,14 +423,10 @@ public class TournamentPanel extends JPanel {
             joinPanel.add(joinBtn);
 
             joinAndFilterPanel.add(joinPanel);
-
-            JPanel filterPanel = createFilterPanel();
-            joinAndFilterPanel.add(filterPanel);
+            joinAndFilterPanel.add(createFilterPanel());
 
             userControlPanel.add(joinAndFilterPanel, BorderLayout.CENTER);
-
-            topPanel.add(userControlPanel, BorderLayout.CENTER);
-            add(topPanel, BorderLayout.NORTH);
+            browseJoinPanel.add(userControlPanel, BorderLayout.NORTH);
 
             tableModel = new DefaultTableModel(
                     new String[] { "ID", "Name", "Game", "Type", "Status", "Min Skill", "Participants" },
@@ -364,37 +440,74 @@ public class TournamentPanel extends JPanel {
             table.getTableHeader().setReorderingAllowed(false);
             UITheme.centerTableText(table);
             UITheme.setColumnWidths(table, new int[] { 1, 4, 3, 1, 2, 2, 1 });
+            table.setRowHeight(40);
+            table.setIntercellSpacing(new Dimension(1, 6));
 
             JPanel tableContainer = new JPanel(new BorderLayout());
-            tableContainer.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+            tableContainer.setBorder(BorderFactory.createEmptyBorder(10, 20, 20, 20));
             tableContainer.add(new JScrollPane(table), BorderLayout.CENTER);
+            browseJoinPanel.add(tableContainer, BorderLayout.CENTER);
 
-            add(tableContainer, BorderLayout.CENTER);
+            userTabs.addTab("Browse & Join", browseJoinPanel);
+            userTabs.addTab("Points Table", createPointsTablePanel());
+            add(userTabs, BorderLayout.CENTER);
 
             joinBtn.addActionListener(e -> {
                 try {
                     int tId = Integer.parseInt(tidField.getText());
-                    int pId = currentUser.getId();
 
                     Tournament t = dao.getAllTournaments().stream().filter(x -> x.getId() == tId).findFirst()
                             .orElse(null);
-                    com.tournament.dao.PlayerDAO pDao = new com.tournament.dao.PlayerDAO();
-                    com.tournament.model.Player p = pDao.getAllPlayers().stream().filter(x -> x.getId() == pId)
-                            .findFirst().orElse(null);
-
-                    if (t != null && p != null) {
-                        if (RankManager.meetsRequirement(p.getGame(), p.getSkillLevel(), t.getMinSkillLevel())) {
-                            JOptionPane.showMessageDialog(this, "Successfully joined tournament " + t.getName() + "!");
-                        } else {
-                            JOptionPane.showMessageDialog(this,
-                                    "Failed to join: Player rank (" + p.getSkillLevel()
-                                            + ") is below minimum requirement (" + t.getMinSkillLevel() + ").",
-                                    "Rank Requirement Not Met", JOptionPane.ERROR_MESSAGE);
-                        }
-                    } else {
-                        JOptionPane.showMessageDialog(this,
-                                "Invalid Tournament ID or you are not a registered player.");
+                    if (t == null) {
+                        JOptionPane.showMessageDialog(this, "Invalid Tournament ID.");
+                        return;
                     }
+
+                    PlayerDAO pDao = new PlayerDAO();
+                    // Find player profile in the tournament's game
+                    Player p = pDao.getPlayersByUserId(currentUser.getId()).stream()
+                            .filter(x -> x.getGame().equals(t.getGame())).findFirst().orElse(null);
+
+                    if (p == null) {
+                        JOptionPane.showMessageDialog(this,
+                                "You are not registered as a player for " + t.getGame() + ".",
+                                "Not Registered", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+
+                    if (p.isBanned()) {
+                        JOptionPane.showMessageDialog(this,
+                                "You are banned from " + t.getGame() + " and cannot join tournaments.",
+                                "Banned", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+
+                    if (!"Solo".equalsIgnoreCase(t.getType())) {
+                        JOptionPane.showMessageDialog(this,
+                                "This is a Team tournament. Your team must be added by an admin.",
+                                "Team Tournament", JOptionPane.INFORMATION_MESSAGE);
+                        return;
+                    }
+
+                    if (!RankManager.meetsRequirement(p.getGame(), p.getSkillLevel(), t.getMinSkillLevel())) {
+                        JOptionPane.showMessageDialog(this,
+                                "Your rank (" + p.getSkillLevel() + ") is below the minimum requirement ("
+                                        + t.getMinSkillLevel() + ").",
+                                "Rank Requirement Not Met", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+
+                    // Check if already enrolled
+                    java.util.List<Integer> enrolled = dao.getParticipants(tId);
+                    if (enrolled.contains(p.getId())) {
+                        JOptionPane.showMessageDialog(this, "You are already enrolled in this tournament.");
+                        return;
+                    }
+
+                    dao.addParticipant(tId, p.getId());
+                    tidField.setText("");
+                    loadData();
+                    JOptionPane.showMessageDialog(this, "Successfully joined tournament " + t.getName() + "!");
                 } catch (NumberFormatException ex) {
                     JOptionPane.showMessageDialog(this, "Please enter a valid Tournament ID.");
                 }
@@ -402,6 +515,14 @@ public class TournamentPanel extends JPanel {
         }
 
         loadData();
+
+        // Auto-refresh every 5 seconds for real-time updates
+        refreshTimer = new javax.swing.Timer(5000, e -> {
+            loadData();
+            refreshStats();
+        });
+        refreshTimer.setRepeats(true);
+        refreshTimer.start();
     } // Closes constructor
 
     public TournamentPanel(MainFrame mainFrame) {
@@ -411,11 +532,11 @@ public class TournamentPanel extends JPanel {
     private void loadData() {
         if (tableModel == null)
             return;
+        int selectedRow = table != null ? table.getSelectedRow() : -1;
         tableModel.setRowCount(0);
         String statusFilter = statusFilterBox != null ? (String) statusFilterBox.getSelectedItem() : "All";
         String gameFilter = gameFilterBox != null ? (String) gameFilterBox.getSelectedItem() : "All";
         String typeFilter = typeFilterBox != null ? (String) typeFilterBox.getSelectedItem() : "All";
-        String minSkillFilter = minSkillFilterBox != null ? (String) minSkillFilterBox.getSelectedItem() : "All";
 
         List<Tournament> tournaments = dao.getAllTournaments();
         for (Tournament t : tournaments) {
@@ -423,15 +544,59 @@ public class TournamentPanel extends JPanel {
                     || t.getStatus().equals(statusFilter);
             boolean gameMatch = "All".equals(gameFilter) || gameFilter == null || t.getGame().equals(gameFilter);
             boolean typeMatch = "All".equals(typeFilter) || typeFilter == null || t.getType().equals(typeFilter);
-            boolean skillMatch = "All".equals(minSkillFilter) || minSkillFilter == null
-                    || t.getMinSkillLevel().equals(minSkillFilter);
 
-            if (statusMatch && gameMatch && typeMatch && skillMatch) {
+            if (statusMatch && gameMatch && typeMatch) {
                 int pCount = dao.getParticipantCount(t.getId());
                 tableModel.addRow(new Object[] { t.getId(), t.getName(), t.getGame(), t.getType(), t.getStatus(),
                         t.getMinSkillLevel(), pCount });
             }
         }
+        // Restore selection if possible
+        if (selectedRow >= 0 && selectedRow < tableModel.getRowCount()) {
+            table.setRowSelectionInterval(selectedRow, selectedRow);
+        }
+
+        // --- Dynamic scaling for JSplitPane ---
+        if (table != null && table.getParent() != null && table.getParent().getParent() instanceof JScrollPane) {
+            JScrollPane scrollPane = (JScrollPane) table.getParent().getParent();
+            Container parent = scrollPane.getParent();
+            while (parent != null) {
+                if (parent instanceof JSplitPane) {
+                    JSplitPane split = (JSplitPane) parent;
+                    
+                    // Check if user has manually set the divider — respect their choice
+                    Object manualFlag = split.getClientProperty("dividerManuallySet");
+                    if (Boolean.TRUE.equals(manualFlag)) {
+                        break; // User moved it — don't touch it
+                    }
+                    
+                    int rowCount = tableModel.getRowCount();
+                    int rowHeight = table.getRowHeight();
+                    int headerHeight = table.getTableHeader().getPreferredSize().height;
+
+                    // Base size + padding for empty space/borders
+                    int calculatedHeight = headerHeight + (rowCount * rowHeight) + 40;
+
+                    // Min 200px, Max 450px so it doesn't take over the whole screen
+                    calculatedHeight = Math.max(200, Math.min(450, calculatedHeight));
+
+                    int finalHeight = calculatedHeight;
+                    SwingUtilities.invokeLater(() -> split.setDividerLocation(finalHeight));
+                    break;
+                }
+                parent = parent.getParent();
+            }
+        }
+    }
+
+    /** Rebuilds the stats cards in-place so counts update in real time */
+    private void refreshStats() {
+        if (statsContainer == null)
+            return;
+        statsContainer.removeAll();
+        statsContainer.add(createStatsPanel(), java.awt.BorderLayout.CENTER);
+        statsContainer.revalidate();
+        statsContainer.repaint();
     }
 
     private JPanel createFilterPanel() {
@@ -448,58 +613,196 @@ public class TournamentPanel extends JPanel {
         for (String g : RankManager.getGames())
             gameFilterBox.addItem(g);
         UITheme.setComboBoxPlaceholder(gameFilterBox, "Game");
-        gameFilterBox.addActionListener(e -> {
-            updateMinSkillFilter();
-            loadData();
-        });
+        gameFilterBox.addActionListener(e -> loadData());
         filterPanel.add(gameFilterBox);
 
         typeFilterBox = new JComboBox<>(new String[] { "All", "Solo", "Team" });
         UITheme.setComboBoxPlaceholder(typeFilterBox, "Type");
         typeFilterBox.addActionListener(e -> loadData());
         filterPanel.add(typeFilterBox);
-
-        minSkillFilterBox = new JComboBox<>(new String[] { "All" });
-        UITheme.setComboBoxPlaceholder(minSkillFilterBox, "More");
-        minSkillFilterBox.addActionListener(e -> loadData());
-        filterPanel.add(minSkillFilterBox);
+        // NOTE: "More Filter" (minSkill) has been removed per requirement
 
         return filterPanel;
-    }
-
-    private void updateMinSkillFilter() {
-        if (minSkillFilterBox == null)
-            return;
-        String selectedGame = (String) gameFilterBox.getSelectedItem();
-        minSkillFilterBox.removeAllItems();
-        minSkillFilterBox.addItem("All");
-        if (!"All".equals(selectedGame) && selectedGame != null) {
-            for (String rank : RankManager.getBasicRanks(selectedGame)) {
-                minSkillFilterBox.addItem(rank);
-            }
-        }
     }
 
     private void loadParticipants(int row, DefaultTableModel participantTableModel) {
         participantTableModel.setRowCount(0);
         int tournamentId = Integer.parseInt(table.getValueAt(row, 0).toString());
         String type = table.getValueAt(row, 3).toString();
+        String tournamentGame = table.getValueAt(row, 2).toString(); // Use tournament's game
 
         if ("Solo".equalsIgnoreCase(type.trim())) {
             List<Player> players = dao.getPlayerParticipants(tournamentId);
             for (Player p : players) {
                 String displayName = p.getName() + (p.isBanned() ? " (BANNED)" : "");
                 participantTableModel
-                        .addRow(new Object[] { p.getId(), displayName, p.getGame(), p.getSkillLevel(), p.getPoints() });
+                        .addRow(new Object[] { p.getId(), displayName, tournamentGame, p.getSkillLevel(),
+                                p.getPoints() });
             }
         } else {
             List<Team> teams = dao.getTeamParticipants(tournamentId);
             for (Team t : teams) {
                 String displayName = t.getName() + (t.isBanned() ? " (BANNED)" : "");
                 participantTableModel
-                        .addRow(new Object[] { t.getId(), displayName, t.getGame(), t.getWins(), t.getPoints() });
+                        .addRow(new Object[] { t.getId(), displayName, tournamentGame, t.getWins(), t.getPoints() });
             }
         }
+    }
+
+    /** Builds the Points Table tab — strictly scoped to one selected tournament */
+    private JPanel createPointsTablePanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 20, 20, 20));
+
+        // Top bar: tournament selector
+        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 10));
+        // Removed redundant JLabel ("Tournament:") because ComboBox placeholder handles
+        // it
+
+        JComboBox<String> tournamentFilter = new JComboBox<>();
+        List<Tournament> allTournaments = dao.getAllTournaments();
+        // Sentinel — shown first, produces blank table
+        tournamentFilter.addItem("Select Tournament");
+        if (!allTournaments.isEmpty()) {
+            for (Tournament t : allTournaments) {
+                tournamentFilter.addItem(t.getId() + " - " + t.getName() + " (" + t.getGame() + ")");
+            }
+        }
+        // Apply themed styling (removes the Metal border box); sentinel handles
+        // empty-state logic
+        UITheme.setComboBoxPlaceholder(tournamentFilter, "Tournament");
+        topBar.add(tournamentFilter);
+
+        // Info label showing which tournament is selected
+        JLabel infoLabel = new JLabel("Select a tournament to view its points table.");
+        infoLabel.setFont(new Font("SansSerif", Font.ITALIC, 11));
+        infoLabel.setForeground(new Color(130, 130, 150));
+        topBar.add(infoLabel);
+
+        panel.add(topBar, BorderLayout.NORTH);
+
+        pointsTableModel = new DefaultTableModel(
+                new String[] { "Rank", "Name", "Game", "Type", "Points" }, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        JTable pointsTable = new JTable(pointsTableModel);
+        UITheme.centerTableText(pointsTable);
+        
+        // Custom Swing pure renderer for the Rank column to draw the Qualified badge
+        pointsTable.getColumnModel().getColumn(0).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable table, Object value,
+                    boolean isSelected, boolean hasFocus, int row, int column) {
+                JPanel panel = new JPanel(new GridBagLayout());
+                panel.setOpaque(true);
+                panel.setBackground(isSelected ? table.getSelectionBackground() : table.getBackground());
+
+                if (value != null) {
+                    String valStr = value.toString();
+                    boolean isQualified = valStr.contains(" (Qualified)");
+                    String rankText = valStr.replace(" (Qualified)", "");
+
+                    JLabel rankLabel = new JLabel(rankText);
+                    rankLabel.setFont(UITheme.mainFont);
+                    rankLabel.setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
+                    
+                    GridBagConstraints gbc = new GridBagConstraints();
+                    gbc.insets = new Insets(0, 0, 0, 5); // 5px right padding
+                    panel.add(rankLabel, gbc);
+
+                    if (isQualified) {
+                        JLabel qBadge = new JLabel("QUALIFIED") {
+                            @Override
+                            protected void paintComponent(Graphics g) {
+                                Graphics2D g2 = (Graphics2D) g.create();
+                                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                                g2.setColor(new Color(16, 185, 129, 40));
+                                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+                                g2.setColor(new Color(16, 185, 129));
+                                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+                                g2.dispose();
+                                super.paintComponent(g);
+                            }
+                        };
+                        qBadge.setFont(new Font("Segoe UI", Font.BOLD, 10));
+                        qBadge.setForeground(new Color(16, 185, 129));
+                        qBadge.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8)); // internal padding within the pill
+                        
+                        gbc.insets = new Insets(0, 0, 0, 0);
+                        panel.add(qBadge, gbc);
+                    }
+                }
+                return panel;
+            }
+        });
+        
+        UITheme.setColumnWidths(pointsTable, new int[] { 1, 4, 3, 1, 2 });
+        panel.add(new JScrollPane(pointsTable), BorderLayout.CENTER);
+
+        Runnable refreshPoints = () -> {
+            pointsTableModel.setRowCount(0);
+            String sel = (String) tournamentFilter.getSelectedItem();
+            // Sentinel or nothing selected — show blank state
+            if (sel == null || sel.equals("Select Tournament")) {
+                infoLabel.setText("Select a tournament to view its points table.");
+                return;
+            }
+            int tid;
+            try {
+                tid = Integer.parseInt(sel.split(" - ")[0].trim());
+            } catch (NumberFormatException ex) {
+                return;
+            }
+
+            Tournament selected = dao.getAllTournaments().stream()
+                    .filter(t -> t.getId() == tid).findFirst().orElse(null);
+            if (selected == null)
+                return;
+
+            // Calculate tournament-scoped points (does NOT overwrite global points)
+            java.util.Map<Integer, Integer> tournamentPoints = dao.calculatePointsForTournament(tid);
+
+            infoLabel.setText(selected.getGame() + "  |  " + selected.getType());
+
+            // Build rows with tournament-scoped points
+            java.util.List<Object[]> rows = new java.util.ArrayList<>();
+            if ("Solo".equalsIgnoreCase(selected.getType())) {
+                for (Player p : dao.getPlayerParticipants(tid)) {
+                    int pts = tournamentPoints.getOrDefault(p.getId(), 0);
+                    rows.add(new Object[] { p.getName(), selected.getGame(), "Solo", pts });
+                }
+            } else {
+                for (Team tm : dao.getTeamParticipants(tid)) {
+                    int pts = tournamentPoints.getOrDefault(tm.getId(), 0);
+                    rows.add(new Object[] { tm.getName(), selected.getGame(), "Team", pts });
+                }
+            }
+
+            // Sort by points descending
+            rows.sort((a, b) -> (int) b[3] - (int) a[3]);
+
+            int rank = 1;
+            boolean isTeam = !"Solo".equalsIgnoreCase(selected.getType());
+            for (Object[] row : rows) {
+                String rankStr = "#" + rank;
+                
+                // Indicate qualification for top 4 Teams
+                if (isTeam && rank <= 4) {
+                    rankStr += " (Qualified)";
+                }
+                
+                pointsTableModel.addRow(new Object[] { rankStr, row[0], row[1], row[2], row[3] });
+                rank++;
+            }
+        };
+
+        tournamentFilter.addActionListener(e -> refreshPoints.run());
+        // Default to sentinel — table starts blank
+        tournamentFilter.setSelectedIndex(0);
+        return panel;
     }
 
     private JPanel createStatsPanel() {
@@ -528,17 +831,12 @@ public class TournamentPanel extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-                // Glossy gradient for cards
-                Color lighterBg = new Color(
-                        Math.min(255, UITheme.bgPanel.getRed() + 15),
-                        Math.min(255, UITheme.bgPanel.getGreen() + 15),
-                        Math.min(255, UITheme.bgPanel.getBlue() + 15));
-                GradientPaint cardGradient = new GradientPaint(0, 0, lighterBg, 0, getHeight(), UITheme.bgDark);
-                g2.setPaint(cardGradient);
+                // Flat solid card background
+                g2.setColor(UITheme.bgPanel);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
 
-                // Outer highlight border
-                g2.setColor(new Color(255, 255, 255, 10));
+                // Subtle border
+                g2.setColor(UITheme.bdColor);
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
 
                 // Accent strip
@@ -609,13 +907,13 @@ public class TournamentPanel extends JPanel {
                     Color pillColor;
                     switch (status) {
                         case "Upcoming":
-                            pillColor = new Color(59, 130, 246);
+                            pillColor = UITheme.STAT_ORANGE;
                             break;
                         case "Ongoing":
-                            pillColor = new Color(34, 197, 94);
+                            pillColor = UITheme.STAT_GREEN;
                             break;
                         case "Completed":
-                            pillColor = new Color(249, 115, 22);
+                            pillColor = UITheme.STAT_PURPLE;
                             break;
                         default:
                             pillColor = UITheme.bdColor;

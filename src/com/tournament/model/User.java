@@ -2,7 +2,7 @@ package com.tournament.model;
 
 public class User {
     private int id;
-    private String username;
+    private String userId;
     private String password;
     private String role; // "USER" or "ADMIN"
     private String passkey; // 4-char alphanumeric passkey for ADMIN
@@ -10,9 +10,9 @@ public class User {
     public User() {
     }
 
-    public User(int id, String username, String password, String role) {
+    public User(int id, String userId, String password, String role) {
         this.id = id;
-        this.username = username;
+        this.userId = userId;
         this.password = password;
         this.role = role;
     }
@@ -25,12 +25,12 @@ public class User {
         this.id = id;
     }
 
-    public String getUsername() {
-        return username;
+    public String getUserId() {
+        return userId;
     }
 
-    public void setUsername(String username) {
-        this.username = username;
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public String getPassword() {

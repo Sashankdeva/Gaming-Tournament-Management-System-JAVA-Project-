@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.tournament.util.UITheme;
+import com.tournament.util.PointsRules;
 
 public class FixturePanel extends JPanel {
     private TournamentDAO tournamentDAO = new TournamentDAO();
@@ -44,7 +45,7 @@ public class FixturePanel extends JPanel {
         JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 15));
         topPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        JLabel titleLabel = new JLabel("Fixture Management   |   Select Tournament:");
+        JLabel titleLabel = new JLabel("Fixture Management");
         titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
         topPanel.add(titleLabel);
 
@@ -56,17 +57,68 @@ public class FixturePanel extends JPanel {
 
         JButton autoGenerateBtn = UITheme.createPrimaryButton("Auto-Generate Fixture");
         JButton generateSemisBtn = UITheme.createPrimaryButton("Generate Semis");
+        JButton simulateBtn = UITheme.createButton("🎲 Simulate All", new Color(128, 90, 213),
+                new Color(147, 112, 219));
         if ("ADMIN".equals(currentUser.getRole())) {
             topPanel.add(autoGenerateBtn);
             topPanel.add(generateSemisBtn);
+            topPanel.add(simulateBtn);
         }
 
         Runnable updateButtonState = () -> {
             TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
             if (item != null) {
-                boolean isSolo = "Solo".equalsIgnoreCase(item.tournament.getType());
-                autoGenerateBtn.setEnabled(!isSolo);
-                generateSemisBtn.setEnabled(!isSolo);
+                Tournament Tournament = item.tournament;
+                boolean isSolo = "Solo".equalsIgnoreCase(Tournament.getType());
+                String status = Tournament.getStatus();
+
+                // Refresh status from DB in case it changed
+                List<com.tournament.model.Tournament> allT = tournamentDAO.getAllTournaments();
+                for (com.tournament.model.Tournament t : allT) {
+                    if (t.getId() == Tournament.getId()) {
+                        Tournament.setStatus(t.getStatus());
+                        status = t.getStatus();
+                        break;
+                    }
+                }
+
+                boolean isActive = "Ongoing".equalsIgnoreCase(status) || "Completed".equalsIgnoreCase(status);
+
+                // Auto-Generate: disabled if tournament has fixtures already
+                List<Match> existingMatches = matchDAO.getMatchesByTournament(Tournament.getId());
+                autoGenerateBtn.setEnabled(!isActive && existingMatches.isEmpty());
+
+                // Generate Semis: enabled when ALL matches are Completed
+                // AND it's not a Solo tournament AND semis haven't been generated yet
+                if (isSolo) {
+                    generateSemisBtn.setEnabled(false);
+                    generateSemisBtn.setToolTipText("Semi-finals are only for Team tournaments");
+                } else if (existingMatches.isEmpty()) {
+                    generateSemisBtn.setEnabled(false);
+                    generateSemisBtn.setToolTipText("Generate fixtures first");
+                } else {
+                    boolean allDone = existingMatches.stream()
+                            .allMatch(m -> "Completed".equals(m.getStatus()));
+                    // Check if semi-final matches already exist (round > max group round)
+                    int maxGroupRound = existingMatches.stream()
+                            .mapToInt(Match::getRound).max().orElse(1);
+                    // If semis were already generated, there will be matches with
+                    // nextMatchId linking them (SE bracket pattern). A simple heuristic:
+                    // if we already have exactly 3 matches (2 semis + 1 final), semis exist.
+                    boolean semisAlreadyGenerated = existingMatches.stream()
+                            .anyMatch(m -> m.getNextMatchId() != null && m.getNextMatchId() > 0);
+
+                    if (allDone && !semisAlreadyGenerated) {
+                        generateSemisBtn.setEnabled(true);
+                        generateSemisBtn.setToolTipText("Generate Semi-Final bracket from top 4");
+                    } else if (semisAlreadyGenerated) {
+                        generateSemisBtn.setEnabled(false);
+                        generateSemisBtn.setToolTipText("Semi-finals have already been generated");
+                    } else {
+                        generateSemisBtn.setEnabled(false);
+                        generateSemisBtn.setToolTipText("All group stage matches must be completed first");
+                    }
+                }
             } else {
                 autoGenerateBtn.setEnabled(false);
                 generateSemisBtn.setEnabled(false);
@@ -76,8 +128,12 @@ public class FixturePanel extends JPanel {
         tournamentCombo.addActionListener(e -> {
             updateButtonState.run();
             TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
-            if (item != null) {
+            if (item != null && item.tournament.getId() != 0) {
                 renderFixture(item.tournament);
+            } else {
+                fixtureContainer.removeAll();
+                fixtureContainer.revalidate();
+                fixtureContainer.repaint();
             }
         });
         updateButtonState.run();
@@ -93,7 +149,7 @@ public class FixturePanel extends JPanel {
 
         // Load initial fixture
         TournamentItem initialItem = (TournamentItem) tournamentCombo.getSelectedItem();
-        if (initialItem != null) {
+        if (initialItem != null && initialItem.tournament.getId() != 0) {
             renderFixture(initialItem.tournament);
         }
 
@@ -101,7 +157,7 @@ public class FixturePanel extends JPanel {
 
         autoGenerateBtn.addActionListener(e -> {
             TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
-            if (item != null) {
+            if (item != null && item.tournament.getId() != 0) {
                 String algorithm = determineAlgorithm(item.tournament.getGame());
                 autoGenerateFixture(item.tournament, algorithm);
             }
@@ -109,7 +165,7 @@ public class FixturePanel extends JPanel {
 
         generateSemisBtn.addActionListener(e -> {
             TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
-            if (item != null) {
+            if (item != null && item.tournament.getId() != 0) {
                 int res = JOptionPane.showConfirmDialog(FixturePanel.this,
                         "This will delete existing matches and create a 4-team Semi-Final bracket based on current leaderboards. Proceed?",
                         "Generate Semis", JOptionPane.YES_NO_OPTION);
@@ -119,6 +175,88 @@ public class FixturePanel extends JPanel {
                     renderFixture(item.tournament);
                 }
             }
+        });
+
+        simulateBtn.addActionListener(e -> {
+            TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
+            if (item == null || item.tournament.getId() == 0)
+                return;
+            Tournament t = item.tournament;
+            if ("Completed".equalsIgnoreCase(t.getStatus())) {
+                JOptionPane.showMessageDialog(this, "Tournament is already completed.");
+                return;
+            }
+            List<Match> scheduled = matchDAO.getMatchesByTournament(t.getId()).stream()
+                    .filter(m -> "Scheduled".equals(m.getStatus())
+                            && m.getParticipant1Id() > 0 && m.getParticipant2Id() > 0)
+                    .collect(java.util.stream.Collectors.toList());
+            if (scheduled.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "No scheduled matches to simulate.");
+                return;
+            }
+            int confirm = JOptionPane.showConfirmDialog(this,
+                    "Simulate " + scheduled.size() + " scheduled match(es) with weighted random results?",
+                    "Confirm Simulation", JOptionPane.YES_NO_OPTION);
+            if (confirm != JOptionPane.YES_OPTION)
+                return;
+
+            java.util.Random rng = new java.util.Random();
+            boolean isTeam = !"Solo".equalsIgnoreCase(t.getType());
+
+            // Phase 1: DB-only loop — no Swing operations inside
+            for (Match m : scheduled) {
+                int p1 = m.getParticipant1Id();
+                int p2 = m.getParticipant2Id();
+                int pts1 = isTeam ? getTeamPoints(p1) : getPlayerPoints(p1);
+                int pts2 = isTeam ? getTeamPoints(p2) : getPlayerPoints(p2);
+                int total = pts1 + pts2;
+                Integer winnerId = (total == 0)
+                        ? (rng.nextBoolean() ? p1 : p2)
+                        : (rng.nextInt(total) < pts1 ? p1 : p2);
+                int ws = 3 + rng.nextInt(8);
+                int ls = rng.nextInt(ws);
+                int s1 = (winnerId.equals(p1)) ? ws : ls;
+                int s2 = (winnerId.equals(p2)) ? ws : ls;
+                // DB-only: record score + award game-specific points + advance bracket
+                matchDAO.updateMatchScore(m.getId(), s1, s2, winnerId);
+                int winPts = PointsRules.getWinPoints(t.getGame());
+                if (isTeam) {
+                    teamDAO.addWinAndPoints(winnerId, winPts);
+                } else {
+                    playerDAO.addPoints(winnerId, winPts);
+                }
+                if (m.getNextMatchId() != null && m.getNextMatchId() > 0) {
+                    advanceWinnerToNextMatch(m.getId(), winnerId);
+                }
+            }
+
+            // Phase 2: One UI refresh after all DB work is done
+            List<Match> allMatches = matchDAO.getMatchesByTournament(t.getId());
+            long completedCount = allMatches.stream().filter(m -> "Completed".equals(m.getStatus())).count();
+            boolean hasSemiBracket = allMatches.stream()
+                    .anyMatch(m -> m.getNextMatchId() != null && m.getNextMatchId() > 0);
+
+            if (completedCount == allMatches.size() && !allMatches.isEmpty()) {
+                // Only mark as Completed if it's Solo, OR if it's Team and semis have been
+                // played
+                if (!isTeam || hasSemiBracket) {
+                    tournamentDAO.updateTournamentStatus(t.getId(), "Completed");
+                    t.setStatus("Completed");
+                }
+                // else Team with no semis: keep Ongoing so user can generate semis
+            } else if ("Upcoming".equalsIgnoreCase(t.getStatus())) {
+                tournamentDAO.updateTournamentStatus(t.getId(), "Ongoing");
+                t.setStatus("Ongoing");
+            }
+            renderFixture(t);
+            updateButtonState.run();
+
+            String statusMsg = "Completed".equals(t.getStatus())
+                    ? "\nTournament is now COMPLETED!"
+                    : "";
+            JOptionPane.showMessageDialog(this,
+                    "Simulation complete! " + scheduled.size() + " match(es) resolved." + statusMsg,
+                    "Simulation Done", JOptionPane.INFORMATION_MESSAGE);
         });
     }
 
@@ -142,6 +280,8 @@ public class FixturePanel extends JPanel {
 
     private void loadTournaments() {
         tournamentCombo.removeAllItems();
+        // Sentinel item for the UITheme placeholder to work gracefully
+        tournamentCombo.addItem(new TournamentItem(new Tournament(0, "Select Tournament", "", "", "", "")));
         List<Tournament> list = tournamentDAO.getAllTournaments();
         for (Tournament t : list) {
             tournamentCombo.addItem(new TournamentItem(t));
@@ -151,6 +291,31 @@ public class FixturePanel extends JPanel {
     private void renderFixture(Tournament tournament) {
         fixtureContainer.removeAll();
         List<Match> matches = matchDAO.getMatchesByTournament(tournament.getId());
+
+        // #6: Auto-correct tournament status based on actual match data
+        if (!matches.isEmpty()) {
+            long completedCount = matches.stream().filter(m -> "Completed".equals(m.getStatus())).count();
+            boolean allDone = completedCount == matches.size();
+            String currentStatus = tournament.getStatus();
+            if (allDone && !"Completed".equalsIgnoreCase(currentStatus)) {
+                boolean isTeam = !"Solo".equalsIgnoreCase(tournament.getType());
+                boolean hasSemiBracket = matches.stream().anyMatch(m -> m.getNextMatchId() != null && m.getNextMatchId() > 0);
+                if (!isTeam || hasSemiBracket) {
+                    tournamentDAO.updateTournamentStatus(tournament.getId(), "Completed");
+                    tournament.setStatus("Completed");
+                }
+            } else if (!allDone && "Completed".equalsIgnoreCase(currentStatus)) {
+                tournamentDAO.updateTournamentStatus(tournament.getId(), "Ongoing");
+                tournament.setStatus("Ongoing");
+            } else if (completedCount > 0 && "Upcoming".equalsIgnoreCase(currentStatus)) {
+                tournamentDAO.updateTournamentStatus(tournament.getId(), "Ongoing");
+                tournament.setStatus("Ongoing");
+            } else if (completedCount == 0 && "Upcoming".equalsIgnoreCase(currentStatus)) {
+                // Fixtures generated but no matches completed yet -> Ongoing
+                tournamentDAO.updateTournamentStatus(tournament.getId(), "Ongoing");
+                tournament.setStatus("Ongoing");
+            }
+        }
 
         if (matches.isEmpty()) {
             JLabel emptyLabel = new JLabel("No fixture generated yet. Please manage participants and generate.");
@@ -175,6 +340,36 @@ public class FixturePanel extends JPanel {
             int pct = (int) (completed * 100 / total);
             statsBar.add(createStatLabel("Progress: " + pct + "%", SCORE_COLOR));
         }
+
+        // Show Tournament Winner if Completed
+        if ("Completed".equalsIgnoreCase(tournament.getStatus()) && !matches.isEmpty()) {
+            boolean isTeam = !"Solo".equalsIgnoreCase(tournament.getType());
+            Match finalMatch = matches.stream()
+                .filter(m -> m.getNextMatchId() == null || m.getNextMatchId() == 0)
+                .findFirst()
+                .orElse(null);
+
+            if (finalMatch != null && finalMatch.getWinnerId() != null && finalMatch.getWinnerId() > 0) {
+                String winnerName = "Unknown";
+                if (isTeam) {
+                    Team wTeam = teamDAO.getTeamById(finalMatch.getWinnerId());
+                    if (wTeam != null) winnerName = wTeam.getName();
+                } else {
+                    Player wPlayer = playerDAO.getPlayerById(finalMatch.getWinnerId());
+                    if (wPlayer != null) winnerName = wPlayer.getName();
+                }
+
+                JLabel winnerBadge = new JLabel("  Tournament Winner: " + winnerName + "  ");
+                winnerBadge.setFont(new Font("Segoe UI", Font.BOLD, 18));
+                winnerBadge.setForeground(UITheme.STAT_PURPLE);
+                winnerBadge.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(UITheme.STAT_PURPLE, 2, true),
+                    BorderFactory.createEmptyBorder(4, 10, 4, 10)
+                ));
+                statsBar.add(winnerBadge);
+            }
+        }
+
         fixtureContainer.add(statsBar, BorderLayout.NORTH);
 
         // Determine max rounds
@@ -199,44 +394,34 @@ public class FixturePanel extends JPanel {
     }
 
     private void autoGenerateFixture(Tournament tournament, String algorithm) {
+        List<Integer> registeredIds = tournamentDAO.getParticipants(tournament.getId());
+        String participantType = "Solo".equalsIgnoreCase(tournament.getType()) ? "players" : "teams";
+
+        if (registeredIds.size() < 2) {
+            JOptionPane.showMessageDialog(this,
+                    "Not enough participants registered for this tournament.\n"
+                            + "Please add at least 2 "
+                            + ("Solo".equalsIgnoreCase(tournament.getType()) ? "players" : "teams")
+                            + " in the Tournaments → Manage tab before generating a fixture.",
+                    "Insufficient Participants", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (registeredIds.size() % 2 != 0) {
+            JOptionPane.showMessageDialog(this,
+                    "This tournament has " + registeredIds.size() + " registered " + participantType + ".\n"
+                            + "An even number of participants is required to generate a valid fixture.\n"
+                            + "Please add or remove a participant before generating fixtures.",
+                    "Odd Number of Participants", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
         int res = JOptionPane.showConfirmDialog(this,
-                "This will automatically enroll all eligible participants and generate the fixture. Existing fixture will be deleted. Proceed?",
-                "Auto-Generate", JOptionPane.YES_NO_OPTION);
+                "Generate fixture for " + registeredIds.size() + " registered participants?\n"
+                        + "Any existing fixture will be deleted.",
+                "Confirm Generate", JOptionPane.YES_NO_OPTION);
         if (res != JOptionPane.YES_OPTION)
             return;
-
-        List<Integer> existingIds = tournamentDAO.getParticipants(tournament.getId());
-
-        if ("Solo".equalsIgnoreCase(tournament.getType())) {
-            List<Player> allPlayers = playerDAO.getAllPlayers();
-            for (Player p : allPlayers) {
-                if (p.getGame().equals(tournament.getGame()) && !p.isBanned()) {
-                    if (com.tournament.util.RankManager.meetsRequirement(p.getGame(), p.getSkillLevel(),
-                            tournament.getMinSkillLevel())) {
-                        if (!existingIds.contains(p.getId())) {
-                            tournamentDAO.addParticipant(tournament.getId(), p.getId());
-                            existingIds.add(p.getId());
-                        }
-                    }
-                }
-            }
-        } else {
-            List<Team> allTeams = teamDAO.getAllTeams();
-            for (Team t : allTeams) {
-                if (t.getGame().equals(tournament.getGame()) && !t.isBanned()) {
-                    if (!existingIds.contains(t.getId())) {
-                        tournamentDAO.addParticipant(tournament.getId(), t.getId());
-                        existingIds.add(t.getId());
-                    }
-                }
-            }
-        }
-
-        if (existingIds.size() < 2) {
-            JOptionPane.showMessageDialog(this,
-                    "Not enough eligible participants found to generate a fixture. Minimum 2 required.");
-            return;
-        }
 
         List<Match> existing = matchDAO.getMatchesByTournament(tournament.getId());
         if (!existing.isEmpty()) {
@@ -251,7 +436,80 @@ public class FixturePanel extends JPanel {
         }
 
         tournamentDAO.generateFixture(tournament.getId(), algorithm);
+        // #3/#6: Auto-set status to Ongoing when fixtures are first generated
+        if ("Upcoming".equalsIgnoreCase(tournament.getStatus())) {
+            tournamentDAO.updateTournamentStatus(tournament.getId(), "Ongoing");
+            tournament.setStatus("Ongoing");
+        }
         renderFixture(tournament);
+    }
+
+    // Helper: get team points for simulation weighting
+    private int getTeamPoints(int teamId) {
+        com.tournament.model.Team t = teamDAO.getAllTeams().stream()
+                .filter(x -> x.getId() == teamId).findFirst().orElse(null);
+        return t != null ? t.getPoints() : 0;
+    }
+
+    // Helper: get player points for simulation weighting
+    private int getPlayerPoints(int playerId) {
+        com.tournament.model.Player p = playerDAO.getPlayerById(playerId);
+        return p != null ? p.getPoints() : 0;
+    }
+
+    /**
+     * Shared result-recording logic used by both manual winner selection
+     * and the Simulate All button. Updates match, awards points/wins,
+     * advances bracket, and handles status transitions.
+     */
+    private void recordMatchResult(Match match, int s1, int s2, Integer winnerId, Tournament curTournament) {
+        matchDAO.updateMatchScore(match.getId(), s1, s2, winnerId);
+
+        // Points formula: game-specific win points via PointsRules
+        int winPts = PointsRules.getWinPoints(curTournament.getGame());
+        boolean isTeam = !"Solo".equalsIgnoreCase(curTournament.getType());
+        if (winnerId != null && winnerId > 0) {
+            if (isTeam) {
+                teamDAO.addWinAndPoints(winnerId, winPts);
+            } else {
+                playerDAO.addPoints(winnerId, winPts);
+            }
+        }
+
+        // Advance winner to next bracket slot
+        if (match.getNextMatchId() != null && match.getNextMatchId() > 0) {
+            advanceWinnerToNextMatch(match.getId(), winnerId);
+        }
+
+        // Auto-status transitions
+        List<Match> allMatches = matchDAO.getMatchesByTournament(curTournament.getId());
+        long completedCount = allMatches.stream().filter(m -> "Completed".equals(m.getStatus())).count();
+        boolean allDone = completedCount == allMatches.size() && !allMatches.isEmpty();
+
+        if (allDone) {
+            boolean hasSemiBracket = allMatches.stream()
+                    .anyMatch(m -> m.getNextMatchId() != null && m.getNextMatchId() > 0);
+            // For Team tournaments, only mark Completed if semis have been played
+            if (!isTeam || hasSemiBracket) {
+                tournamentDAO.updateTournamentStatus(curTournament.getId(), "Completed");
+                curTournament.setStatus("Completed");
+                Match finalMatch = allMatches.stream()
+                        .filter(m -> m.getNextMatchId() == null || m.getNextMatchId() == 0)
+                        .reduce((a, b) -> b).orElse(null);
+                if (finalMatch != null && finalMatch.getWinnerId() != null) {
+                    String fw = resolveName(finalMatch.getWinnerId(), curTournament.getType());
+                    JOptionPane.showMessageDialog(FixturePanel.this,
+                            "🏆 Tournament COMPLETED!\n\nWINNER: " + fw + "\n\nCongratulations!",
+                            "Tournament Complete", JOptionPane.INFORMATION_MESSAGE);
+                }
+            }
+            // else Team with no semis: keep Ongoing so Generate Semis can activate
+        } else if (completedCount == 1 && "Upcoming".equalsIgnoreCase(curTournament.getStatus())) {
+            tournamentDAO.updateTournamentStatus(curTournament.getId(), "Ongoing");
+            curTournament.setStatus("Ongoing");
+        }
+
+        renderFixture(curTournament);
     }
 
     /** Show score dialog for admin to record match result */
@@ -280,58 +538,65 @@ public class FixturePanel extends JPanel {
         String p1Name = resolveName(match.getParticipant1Id(), tourneyType);
         String p2Name = resolveName(match.getParticipant2Id(), tourneyType);
 
-        JPanel scorePanel = new JPanel(new GridLayout(3, 2, 10, 10));
-        scorePanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        // --- Winner Selection UI ---
+        JPanel winPanel = new JPanel();
+        winPanel.setLayout(new BoxLayout(winPanel, BoxLayout.Y_AXIS));
+        winPanel.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
-        JSpinner p1Score = new JSpinner(new SpinnerNumberModel(0, 0, 999, 1));
-        JSpinner p2Score = new JSpinner(new SpinnerNumberModel(0, 0, 999, 1));
+        // Header info
+        JLabel headerLabel = new JLabel("<html><b>Round " + match.getRound() + "</b>   "
+                + (match.getMatchDate() != null ? "<i>" + match.getMatchDate() + "</i>" : "") + "</html>");
+        headerLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        winPanel.add(headerLabel);
+        winPanel.add(Box.createRigidArea(new Dimension(0, 12)));
 
-        scorePanel.add(new JLabel(p1Name + " Score:"));
-        scorePanel.add(p1Score);
-        scorePanel.add(new JLabel(p2Name + " Score:"));
-        scorePanel.add(p2Score);
-        scorePanel.add(new JLabel("Round " + match.getRound()));
-        if (match.getMatchDate() != null) {
-            scorePanel.add(new JLabel(match.getMatchDate()));
-        } else {
-            scorePanel.add(new JLabel(""));
+        JLabel vsLabel = new JLabel("<html><font size='+1'><b>" + p1Name + "</b></font>"
+                + "  <font color='gray'>vs</font>  "
+                + "<font size='+1'><b>" + p2Name + "</b></font></html>");
+        vsLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        winPanel.add(vsLabel);
+        winPanel.add(Box.createRigidArea(new Dimension(0, 16)));
+
+        JLabel selectLabel = new JLabel("🏆  Select Winner:");
+        selectLabel.setFont(selectLabel.getFont().deriveFont(Font.BOLD));
+        selectLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        winPanel.add(selectLabel);
+        winPanel.add(Box.createRigidArea(new Dimension(0, 8)));
+
+        ButtonGroup group = new ButtonGroup();
+        JRadioButton rb1 = new JRadioButton("🏆  " + p1Name);
+        JRadioButton rb2 = new JRadioButton("🏆  " + p2Name);
+        rb1.setFont(rb1.getFont().deriveFont(14f));
+        rb2.setFont(rb2.getFont().deriveFont(14f));
+        rb1.setAlignmentX(Component.LEFT_ALIGNMENT);
+        rb2.setAlignmentX(Component.LEFT_ALIGNMENT);
+        group.add(rb1);
+        group.add(rb2);
+        winPanel.add(rb1);
+        winPanel.add(Box.createRigidArea(new Dimension(0, 6)));
+        winPanel.add(rb2);
+
+        int result = JOptionPane.showConfirmDialog(this, winPanel,
+                "Select Match Winner", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+        if (result != JOptionPane.OK_OPTION)
+            return;
+
+        if (!rb1.isSelected() && !rb2.isSelected()) {
+            JOptionPane.showMessageDialog(this, "Please select a winner before confirming.",
+                    "No Selection", JOptionPane.WARNING_MESSAGE);
+            return;
         }
 
-        int result = JOptionPane.showConfirmDialog(this, scorePanel,
-                "Record Match Score", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        Integer winnerId = rb1.isSelected() ? match.getParticipant1Id() : match.getParticipant2Id();
+        // Winner gets score 1, loser 0 (symbolic; actual record is the winnerId)
+        int s1 = rb1.isSelected() ? 1 : 0;
+        int s2 = rb1.isSelected() ? 0 : 1;
 
-        if (result == JOptionPane.OK_OPTION) {
-            int s1 = (int) p1Score.getValue();
-            int s2 = (int) p2Score.getValue();
-
-            if (s1 == s2) {
-                JOptionPane.showMessageDialog(this, "Scores cannot be tied. A winner must be determined.",
-                        "Invalid Score", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-
-            Integer winnerId = s1 > s2 ? match.getParticipant1Id() : match.getParticipant2Id();
-            String winnerName = resolveName(winnerId, tourneyType);
-
-            int confirm = JOptionPane.showConfirmDialog(this,
-                    "Confirm Result:\n" + p1Name + " " + s1 + " - " + s2 + " " + p2Name
-                            + "\n\n🏆 Winner: " + winnerName,
-                    "Confirm Score", JOptionPane.YES_NO_OPTION);
-
-            if (confirm == JOptionPane.YES_OPTION) {
-                matchDAO.updateMatchScore(match.getId(), s1, s2, winnerId);
-
-                // Advance winner to next bracket match if applicable
-                if (match.getNextMatchId() != null && match.getNextMatchId() > 0) {
-                    advanceWinnerToNextMatch(match.getId(), winnerId);
-                }
-
-                // Refresh
-                TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
-                if (item != null)
-                    renderFixture(item.tournament);
-            }
-        }
+        TournamentItem item = (TournamentItem) tournamentCombo.getSelectedItem();
+        if (item == null || item.tournament.getId() == 0)
+            return;
+        recordMatchResult(match, s1, s2, winnerId, item.tournament);
     }
 
     /** Advance winner to next match in the bracket */
@@ -411,9 +676,25 @@ public class FixturePanel extends JPanel {
                 add(node);
             }
 
-            int requiredW = (maxRounds + 1) * 220 + 50;
-            int requiredH = (int) Math.pow(2, Math.max(0, maxRounds - 1)) * 80 * 2 + 100;
-            setPreferredSize(new Dimension(requiredW, Math.max(800, requiredH)));
+            // Compute preferred size dynamically based on match count
+            boolean hasTree = matches.stream().anyMatch(m -> m.getNextMatchId() != null && m.getNextMatchId() > 0);
+            if (hasTree) {
+                int requiredW = (maxRounds + 1) * 220 + 50;
+                // Scale height based on first-round matches (leaves of the tree)
+                long leafCount = matches.stream().filter(m -> {
+                    return matches.stream()
+                            .noneMatch(child -> child.getNextMatchId() != null && child.getNextMatchId() == m.getId());
+                }).count();
+                int requiredH = (int) Math.max(leafCount, 2) * 90 + 100;
+                setPreferredSize(new Dimension(requiredW, Math.max(400, requiredH)));
+            } else {
+                // Grid layout: compute based on match count
+                int cols = Math.max(1, 4);
+                int rows = (int) Math.ceil((double) matches.size() / cols);
+                int requiredW = cols * (170 + 20) + 40;
+                int requiredH = rows * (70 + 20) + 100;
+                setPreferredSize(new Dimension(requiredW, Math.max(300, requiredH)));
+            }
         }
 
         @Override
@@ -610,15 +891,14 @@ public class FixturePanel extends JPanel {
             namesPanel.add(p2Label);
             add(namesPanel, BorderLayout.CENTER);
 
-            // Date / Status label
+            // Date / Status label - always visible
             JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
             bottomPanel.setOpaque(false);
-            if (match.getMatchDate() != null) {
-                JLabel dateLabel = new JLabel(match.getMatchDate());
-                dateLabel.setFont(new Font("SansSerif", Font.ITALIC, 9));
-                dateLabel.setForeground(new Color(130, 130, 150));
-                bottomPanel.add(dateLabel);
-            }
+            String dateText = (match.getMatchDate() != null) ? match.getMatchDate() : "Date: TBD";
+            JLabel dateLabel = new JLabel(dateText);
+            dateLabel.setFont(new Font("SansSerif", Font.ITALIC, 9));
+            dateLabel.setForeground(new Color(130, 130, 150));
+            bottomPanel.add(dateLabel);
             if (isCompleted) {
                 JLabel statusLabel = new JLabel("  [v]");
                 statusLabel.setFont(new Font("SansSerif", Font.PLAIN, 10));

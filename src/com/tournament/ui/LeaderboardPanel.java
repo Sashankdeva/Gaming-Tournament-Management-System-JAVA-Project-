@@ -42,7 +42,10 @@ public class LeaderboardPanel extends JPanel {
         JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 10));
         topPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        gameBox = new JComboBox<>(com.tournament.util.RankManager.getGames().toArray(new String[0]));
+        gameBox = new JComboBox<>();
+        gameBox.addItem("Select Game");
+        for (String g : com.tournament.util.RankManager.getGames())
+            gameBox.addItem(g);
         UITheme.setComboBoxPlaceholder(gameBox, "Game");
         topPanel.add(gameBox);
 
@@ -156,6 +159,11 @@ public class LeaderboardPanel extends JPanel {
 
     private void loadData() {
         String game = (String) gameBox.getSelectedItem();
+        if (game == null || game.equals("Select Game")) {
+            teamsTableModel.setRowCount(0);
+            playersTableModel.setRowCount(0);
+            return;
+        }
 
         String pointsLabel = "Points";
         if (game != null && (game.equalsIgnoreCase("Fortnite") || game.equalsIgnoreCase("PUBG: Battlegrounds")
@@ -280,13 +288,13 @@ public class LeaderboardPanel extends JPanel {
                 // Top 3 highlighting
                 int modelRow = table.convertRowIndexToModel(row);
                 String rankStr = table.getModel().getValueAt(modelRow, 0).toString();
-                if (rankStr.contains("#1") && !isSelected) {
+                if (rankStr.equals("[1st] #1") && !isSelected) {
                     c.setBackground(new Color(50, 45, 15));
                     c.setForeground(new Color(255, 215, 0));
-                } else if (rankStr.contains("#2") && !isSelected) {
+                } else if (rankStr.equals("[2nd] #2") && !isSelected) {
                     c.setBackground(new Color(40, 40, 45));
                     c.setForeground(new Color(192, 192, 210));
-                } else if (rankStr.contains("#3") && !isSelected) {
+                } else if (rankStr.equals("[3rd] #3") && !isSelected) {
                     c.setBackground(new Color(45, 35, 20));
                     c.setForeground(new Color(205, 127, 50));
                 } else {

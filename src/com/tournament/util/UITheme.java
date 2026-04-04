@@ -21,6 +21,8 @@ public class UITheme {
     public static Color primaryColor = new Color(59, 130, 246); // Accent blue
     public static Color primaryHover = new Color(37, 99, 235); // Darker blue
     public static Color bdColor = new Color(35, 50, 65); // Border color
+    public static Color inputBg = new Color(35, 48, 70); // Pop input bg
+    public static Color inputBorderColor = new Color(60, 90, 130); // Pop input border
     public static Color errorColor = new Color(239, 68, 68); // Danger / Delete
     public static Color successColor = new Color(16, 185, 129); // Green
 
@@ -63,6 +65,8 @@ public class UITheme {
             textLight = new Color(220, 225, 235);
             textMuted = new Color(120, 135, 155);
             bdColor = new Color(35, 50, 65);
+            inputBg = new Color(20, 28, 40);
+            inputBorderColor = new Color(45, 65, 90);
         } else {
             bgDark = new Color(235, 240, 250);
             bgPanel = new Color(255, 255, 255);
@@ -71,9 +75,11 @@ public class UITheme {
             textLight = new Color(30, 30, 40);
             textMuted = new Color(100, 110, 120);
             bdColor = new Color(200, 205, 215);
+            inputBg = new Color(240, 245, 250);
+            inputBorderColor = new Color(190, 205, 225);
         }
     }
-
+    
     // --- Typography ---
     public static final Font mainFont = new Font("Segoe UI", Font.PLAIN, 15);
     public static final Font boldFont = new Font("Segoe UI", Font.BOLD, 15);
@@ -110,11 +116,11 @@ public class UITheme {
 
         // Create a universal compound border that implements UIResource
         javax.swing.border.Border textFieldBorder = new javax.swing.plaf.BorderUIResource.CompoundBorderUIResource(
-                new RoundedBorder(bdColor, 32),
+                new RoundedBorder(inputBorderColor, 32),
                 new EmptyBorder(10, 16, 10, 16));
 
         // TextFields
-        UIManager.put("TextField.background", bgPanel);
+        UIManager.put("TextField.background", inputBg);
         UIManager.put("TextField.foreground", textLight);
         UIManager.put("TextField.caretForeground", textLight);
         UIManager.put("TextField.border", textFieldBorder);
@@ -123,7 +129,7 @@ public class UITheme {
         UIManager.put("TextField.focus", new Color(0, 0, 0, 0));
 
         // PasswordFields
-        UIManager.put("PasswordField.background", bgPanel);
+        UIManager.put("PasswordField.background", inputBg);
         UIManager.put("PasswordField.foreground", textLight);
         UIManager.put("PasswordField.caretForeground", textLight);
         UIManager.put("PasswordField.border", textFieldBorder);
@@ -132,12 +138,12 @@ public class UITheme {
         UIManager.put("PasswordField.focus", new Color(0, 0, 0, 0));
 
         // Combo Boxes
-        UIManager.put("ComboBox.background", bgPanel);
+        UIManager.put("ComboBox.background", inputBg);
         UIManager.put("ComboBox.foreground", textLight);
         UIManager.put("ComboBox.selectionBackground", new Color(255, 255, 255, 20));
         UIManager.put("ComboBox.selectionForeground", textLight);
         UIManager.put("ComboBox.border", new javax.swing.plaf.BorderUIResource.CompoundBorderUIResource(
-                new RoundedBorder(bdColor, 32),
+                new RoundedBorder(inputBorderColor, 32),
                 new EmptyBorder(4, 12, 4, 12)));
         UIManager.put("ComboBox.focus", new Color(0, 0, 0, 0));
 
@@ -221,15 +227,14 @@ public class UITheme {
         UIManager.put("CheckBox.focus", new Color(0, 0, 0, 0));
 
         // Global Button UI override for JOptionPane and general buttons
-        UIManager.put("ButtonUI", GlossyButtonUI.class.getName());
+        UIManager.put("ButtonUI", FlatButtonUI.class.getName());
     }
 
     /**
-     * Custom ButtonUI implementation to apply the glossy pill-shaped styling
-     * globally, ensuring components like JOptionPane buttons use the theme.
+     * Custom ButtonUI — flat pill-shaped styling for all buttons globally.
      */
-    public static class GlossyButtonUI extends javax.swing.plaf.basic.BasicButtonUI {
-        private static final GlossyButtonUI buttonUI = new GlossyButtonUI();
+    public static class FlatButtonUI extends javax.swing.plaf.basic.BasicButtonUI {
+        private static final FlatButtonUI buttonUI = new FlatButtonUI();
 
         public static javax.swing.plaf.ComponentUI createUI(JComponent c) {
             return buttonUI;
@@ -260,33 +265,13 @@ public class UITheme {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
             Color bg = btn.getBackground();
-            Color hover = bg.equals(primaryColor) ? primaryHover : bg.brighter();
-
             if (btn.getModel().isRollover() || btn.getModel().isPressed()) {
-                bg = hover;
+                bg = bg.equals(primaryColor) ? primaryHover : bg.darker();
             }
 
-            // Base gradient
-            Color lighterBg = new Color(
-                    Math.min(255, bg.getRed() + 45),
-                    Math.min(255, bg.getGreen() + 45),
-                    Math.min(255, bg.getBlue() + 45));
-            GradientPaint baseGradient = new GradientPaint(0, 0, lighterBg, 0, btn.getHeight(), bg);
-            g2.setPaint(baseGradient);
+            // Flat solid fill — no gradient, no gloss
+            g2.setColor(bg);
             g2.fillRoundRect(0, 0, btn.getWidth(), btn.getHeight(), btn.getHeight(), btn.getHeight());
-
-            // Glossy reflection highlight on the top half
-            GradientPaint glossHighlight = new GradientPaint(0, 0, new Color(255, 255, 255, 90), 0, btn.getHeight() / 2,
-                    new Color(255, 255, 255, 0));
-            g2.setPaint(glossHighlight);
-            g2.setClip(new java.awt.geom.RoundRectangle2D.Float(0, 0, btn.getWidth(), btn.getHeight() / 2.0f,
-                    btn.getHeight(), btn.getHeight()));
-            g2.fillRect(0, 0, btn.getWidth(), btn.getHeight() / 2);
-            g2.setClip(null);
-
-            // Outer border for pop
-            g2.setColor(new Color(255, 255, 255, 40));
-            g2.drawRoundRect(0, 0, btn.getWidth() - 1, btn.getHeight() - 1, btn.getHeight(), btn.getHeight());
 
             super.paint(g, c);
             g2.dispose();
@@ -361,20 +346,28 @@ public class UITheme {
         JTextField tf = new JTextField(15) {
             @Override
             protected void paintComponent(Graphics g) {
+                // Paint rounded background
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(inputBg);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 32, 32);
+                g2.dispose();
+                
                 super.paintComponent(g);
                 String p = (String) getClientProperty("placeholder");
                 if (p != null && getText().isEmpty() && !isFocusOwner()) {
-                    Graphics2D g2 = (Graphics2D) g.create();
-                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2.setColor(textMuted);
-                    g2.setFont(getFont().deriveFont(Font.ITALIC));
-                    FontMetrics fm = g2.getFontMetrics();
+                    Graphics2D g2p = (Graphics2D) g.create();
+                    g2p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2p.setColor(textMuted);
+                    g2p.setFont(getFont().deriveFont(Font.ITALIC));
+                    FontMetrics fm = g2p.getFontMetrics();
                     int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                    g2.drawString(p, getInsets().left, y);
-                    g2.dispose();
+                    g2p.drawString(p, getInsets().left, y);
+                    g2p.dispose();
                 }
             }
         };
+        tf.setOpaque(false); // Prevents drawing the sharp rectangular default background
         tf.putClientProperty("placeholder", placeholder);
         tf.addFocusListener(new java.awt.event.FocusAdapter() {
             public void focusGained(java.awt.event.FocusEvent e) {
@@ -398,20 +391,28 @@ public class UITheme {
         JPasswordField pf = new JPasswordField(15) {
             @Override
             protected void paintComponent(Graphics g) {
+                // Paint rounded background
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(inputBg);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 32, 32);
+                g2.dispose();
+                
                 super.paintComponent(g);
                 String p = (String) getClientProperty("placeholder");
                 if (p != null && getPassword().length == 0 && !isFocusOwner()) {
-                    Graphics2D g2 = (Graphics2D) g.create();
-                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2.setColor(textMuted);
-                    g2.setFont(getFont().deriveFont(Font.ITALIC));
-                    FontMetrics fm = g2.getFontMetrics();
+                    Graphics2D g2p = (Graphics2D) g.create();
+                    g2p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2p.setColor(textMuted);
+                    g2p.setFont(getFont().deriveFont(Font.ITALIC));
+                    FontMetrics fm = g2p.getFontMetrics();
                     int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                    g2.drawString(p, getInsets().left, y);
-                    g2.dispose();
+                    g2p.drawString(p, getInsets().left, y);
+                    g2p.dispose();
                 }
             }
         };
+        pf.setOpaque(false); // Prevents drawing the sharp rectangular default background
         pf.putClientProperty("placeholder", placeholder);
         pf.addFocusListener(new java.awt.event.FocusAdapter() {
             public void focusGained(java.awt.event.FocusEvent e) {
@@ -433,25 +434,38 @@ public class UITheme {
      * remove Metal artifacts.
      */
     public static <T> void setComboBoxPlaceholder(JComboBox<T> box, String placeholder) {
+        box.setOpaque(false);
+        box.setBackground(new Color(0, 0, 0, 0));
         box.putClientProperty("placeholder", placeholder);
 
         box.setUI(new javax.swing.plaf.basic.BasicComboBoxUI() {
             @Override
+            public void paint(Graphics g, JComponent c) {
+                // Paint the rounded background before the combo box paints its internals
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(inputBg);
+                g2.fillRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 32, 32);
+                g2.dispose();
+                super.paint(g, c);
+            }
+            
+            @Override
             protected JButton createArrowButton() {
                 JButton button = new JButton("\u25BC"); // Down arrow
-                button.setBackground(bgPanel);
+                button.setBackground(new Color(0, 0, 0, 0));
                 button.setForeground(textMuted);
                 button.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 5));
                 button.setFocusPainted(false);
                 button.setContentAreaFilled(false);
+                button.setOpaque(false);
                 button.setCursor(new Cursor(Cursor.HAND_CURSOR));
                 return button;
             }
 
             @Override
             public void paintCurrentValueBackground(Graphics g, Rectangle bounds, boolean hasFocus) {
-                g.setColor(bgPanel);
-                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Do nothing, we already painted the whole rounded background in paint()
             }
         });
 
@@ -469,14 +483,14 @@ public class UITheme {
                         if (isSelected && index != -1) {
                             Graphics2D g2 = (Graphics2D) g.create();
                             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                            g2.setColor(new Color(255, 255, 255, 20)); // Semi-transparent whitish hover highlight
+                            g2.setColor(new Color(255, 255, 255, 10)); // Subtle hover tint
                             g2.fillRoundRect(4, 2, getWidth() - 8, getHeight() - 4, 12, 12);
                             g2.dispose();
                         }
                     }
                 };
                 panel.setOpaque(true);
-                panel.setBackground(bgPanel);
+                panel.setBackground(inputBg);
 
                 boolean isMainDisplay = (index == -1);
 
@@ -515,7 +529,7 @@ public class UITheme {
         // Initialize display value
         updateComboBoxPrototypeDisplayValue(box);
 
-        box.setBackground(bgPanel);
+        box.setBackground(inputBg);
         box.setForeground(textLight);
         box.setOpaque(true);
         box.setPreferredSize(null);

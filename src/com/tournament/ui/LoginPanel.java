@@ -25,17 +25,12 @@ public class LoginPanel extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-                // Glossy gradient for main login card
-                Color lighterBg = new Color(
-                        Math.min(255, UITheme.bgPanel.getRed() + 20),
-                        Math.min(255, UITheme.bgPanel.getGreen() + 20),
-                        Math.min(255, UITheme.bgPanel.getBlue() + 20));
-                GradientPaint cardGradient = new GradientPaint(0, 0, lighterBg, 0, getHeight(), UITheme.bgDark);
-                g2.setPaint(cardGradient);
+                // Flat solid card background
+                g2.setColor(UITheme.bgPanel);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
 
-                // Outer highlight border
-                g2.setColor(new Color(255, 255, 255, 15));
+                // Subtle border
+                g2.setColor(UITheme.bdColor);
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
                 g2.dispose();
             }
@@ -59,24 +54,21 @@ public class LoginPanel extends JPanel {
         // Logo (centered)
         JPanel logoRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
         logoRow.setOpaque(false);
+        Image logoImg = new ImageIcon("icon.jpg").getImage();
         JPanel logoCircle = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(UITheme.primaryColor);
-                g2.fillOval(2, 2, 28, 28);
-                g2.setColor(Color.WHITE);
-                g2.setFont(new Font("Segoe UI", Font.BOLD, 16));
-                g2.drawString("G", 9, 22);
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g2.drawImage(logoImg, 0, 0, getWidth(), getHeight(), this);
                 g2.dispose();
             }
         };
         logoCircle.setOpaque(false);
         logoCircle.setPreferredSize(new Dimension(32, 32));
         logoRow.add(logoCircle);
-        JLabel logoLabel = new JLabel("GAMEY");
+        JLabel logoLabel = new JLabel("GameSphere");
         logoLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
         logoLabel.setForeground(UITheme.textLight);
         logoRow.add(logoLabel);
@@ -108,8 +100,8 @@ public class LoginPanel extends JPanel {
         gbc.insets = new Insets(0, 0, 6, 0);
         card.add(errorLabel, gbc);
 
-        // Username label
-        JLabel userLabel = new JLabel("Username");
+        // User ID label
+        JLabel userLabel = new JLabel("User ID");
         userLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         userLabel.setForeground(UITheme.textMuted);
         gbc.gridy = row++;
@@ -117,7 +109,7 @@ public class LoginPanel extends JPanel {
         card.add(userLabel, gbc);
 
         // Username field
-        JTextField usernameField = UITheme.createTextField("Enter your username");
+        JTextField usernameField = UITheme.createTextField("Enter your User ID");
         usernameField.setPreferredSize(new Dimension(0, 42));
         gbc.gridy = row++;
         gbc.insets = new Insets(0, 0, 12, 0);
@@ -187,11 +179,11 @@ public class LoginPanel extends JPanel {
             String pass = new String(passwordField.getPassword());
 
             if (user.isEmpty()) {
-                errorLabel.setText("Username is required");
+                errorLabel.setText("User ID is required");
                 return;
             }
             if (user.length() < 3) {
-                errorLabel.setText("Username must be at least 3 characters");
+                errorLabel.setText("User ID must be at least 3 characters");
                 return;
             }
             if (pass.isEmpty()) {
@@ -212,29 +204,42 @@ public class LoginPanel extends JPanel {
                 AdminDAO dao = new AdminDAO();
                 UserDAO uDao = new UserDAO();
                 if (dao.authenticate(user, pass)) {
+                    // Legacy admin row authenticated — look up full user record (with passkey)
+                    // from the users table so the passkey prompt works correctly.
+                    loggedInUser = uDao.getUserByUserId(user);
+                    if (loggedInUser == null) {
+                        // Fallback: admin table exists but no matching users row.
+                        // Create a minimal User so the dashboard can open.
+                        loggedInUser = new User(-1, user, pass, "ADMIN");
+                    }
                     authenticated = true;
-                    loggedInUser = new User(-1, user, pass, "ADMIN");
                 } else {
                     loggedInUser = uDao.authenticateUser(user, pass, "ADMIN");
                     if (loggedInUser != null)
                         authenticated = true;
                 }
                 if (authenticated && loggedInUser != null) {
-                    String enteredPasskey = JOptionPane.showInputDialog(this,
-                            "Enter your Admin Passkey (4 chars):",
-                            "Admin Verification", JOptionPane.QUESTION_MESSAGE);
-                    if (enteredPasskey == null)
-                        return;
-                    enteredPasskey = enteredPasskey.trim();
                     String storedPasskey = loggedInUser.getPasskey();
-                    if (storedPasskey != null && storedPasskey.equals(enteredPasskey)) {
+                    if (storedPasskey != null) {
+                        // Passkey set — require it
+                        String enteredPasskey = JOptionPane.showInputDialog(this,
+                                "Enter your Admin Passkey (4 chars):",
+                                "Admin Verification", JOptionPane.QUESTION_MESSAGE);
+                        if (enteredPasskey == null)
+                            return;
+                        if (storedPasskey.equals(enteredPasskey.trim())) {
+                            com.tournament.util.SessionManager.saveSession(loggedInUser);
+                            mainFrame.initDashboard(loggedInUser);
+                        } else {
+                            errorLabel.setText("Invalid admin passkey!");
+                        }
+                    } else {
+                        // No passkey configured (pure legacy admin) — log in directly
                         com.tournament.util.SessionManager.saveSession(loggedInUser);
                         mainFrame.initDashboard(loggedInUser);
-                    } else {
-                        errorLabel.setText("Invalid admin passkey!");
                     }
                 } else {
-                    errorLabel.setText("Invalid username or password");
+                    errorLabel.setText("Invalid User ID or password");
                 }
             } else {
                 UserDAO dao = new UserDAO();
@@ -243,7 +248,7 @@ public class LoginPanel extends JPanel {
                     com.tournament.util.SessionManager.saveSession(loggedInUser);
                     mainFrame.initDashboard(loggedInUser);
                 } else {
-                    errorLabel.setText("Invalid username or password");
+                    errorLabel.setText("Invalid User ID or password");
                 }
             }
         });

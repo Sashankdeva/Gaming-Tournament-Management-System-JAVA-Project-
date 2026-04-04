@@ -16,7 +16,7 @@ public class SessionManager {
     public static void saveSession(User user) {
         Properties props = new Properties();
         props.setProperty("id", String.valueOf(user.getId()));
-        props.setProperty("username", user.getUsername());
+        props.setProperty("user_id", user.getUserId());
         props.setProperty("role", user.getRole());
         try (FileOutputStream fos = new FileOutputStream(SESSION_FILE)) {
             props.store(fos, "User Session");
@@ -37,10 +37,10 @@ public class SessionManager {
         try (FileInputStream fis = new FileInputStream(file)) {
             props.load(fis);
             int id = Integer.parseInt(props.getProperty("id", "-1"));
-            String username = props.getProperty("username");
+            String userId = props.getProperty("user_id");
             String role = props.getProperty("role");
-            if (id > 0 && username != null && role != null) {
-                return new User(id, username, "", role);
+            if (id > 0 && userId != null && role != null) {
+                return new User(id, userId, "", role);
             }
         } catch (Exception e) {
             e.printStackTrace();

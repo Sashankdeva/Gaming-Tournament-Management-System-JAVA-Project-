@@ -28,16 +28,27 @@ public class MainFrame extends JFrame {
         if (savedUser != null) {
             if ("ADMIN".equals(savedUser.getRole())) {
                 com.tournament.dao.UserDAO uDao = new com.tournament.dao.UserDAO();
-                com.tournament.model.User dbUser = uDao.getUserByUsername(savedUser.getUsername());
+                com.tournament.model.User dbUser = uDao.getUserByUserId(savedUser.getUserId());
                 if (dbUser != null && dbUser.getPasskey() != null) {
-                    String enteredPasskey = JOptionPane.showInputDialog(this,
-                            "Enter your Admin Passkey to continue:",
-                            "Admin Verification", JOptionPane.QUESTION_MESSAGE);
-                    if (enteredPasskey != null && enteredPasskey.trim().equals(dbUser.getPasskey())) {
-                        initDashboard(savedUser);
-                    } else {
-                        com.tournament.util.SessionManager.clearSession();
-                        showPanel("Login");
+                    boolean verified = false;
+                    while (!verified) {
+                        String enteredPasskey = JOptionPane.showInputDialog(this,
+                                "Enter your Admin Passkey to continue:",
+                                "Admin Verification", JOptionPane.QUESTION_MESSAGE);
+                        if (enteredPasskey == null) {
+                            // User cancelled — clear session and go to login
+                            com.tournament.util.SessionManager.clearSession();
+                            showPanel("Login");
+                            break;
+                        }
+                        if (enteredPasskey.trim().equals(dbUser.getPasskey())) {
+                            initDashboard(savedUser);
+                            verified = true;
+                        } else {
+                            JOptionPane.showMessageDialog(this,
+                                    "Invalid admin passkey! Please try again.",
+                                    "Authentication Error", JOptionPane.ERROR_MESSAGE);
+                        }
                     }
                 } else {
                     com.tournament.util.SessionManager.clearSession();
@@ -57,10 +68,15 @@ public class MainFrame extends JFrame {
     }
 
     private void initBaseUI() {
-        setTitle("GAMEY — Gaming Tournament Dashboard");
+        setTitle("GameSphere — Gaming Tournament Dashboard");
         setSize(1100, 750);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
+        try {
+            setIconImage(new ImageIcon("icon.jpg").getImage());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
 
         // Main layout: sidebar WEST, right area CENTER
         setLayout(new BorderLayout(0, 0));
@@ -113,6 +129,23 @@ public class MainFrame extends JFrame {
         cardLayout.show(contentPanel, panelName);
     }
 
+    /** Re-creates the named panel with fresh data and navigates to it. */
+    public void refreshPanel(String panelName) {
+        if ("Profile".equals(panelName) && currentUser != null) {
+            // Remove old profile panel and create fresh one
+            for (java.awt.Component c : contentPanel.getComponents()) {
+                if (c instanceof ProfilePanel) {
+                    contentPanel.remove(c);
+                    break;
+                }
+            }
+            contentPanel.add(new ProfilePanel(this, currentUser), "Profile");
+            contentPanel.revalidate();
+            contentPanel.repaint();
+        }
+        showPanel(panelName);
+    }
+
     public void redirectToPlayerLeaderboard(String playerName, String game) {
         showPanel("Leaderboard");
         if (leaderboardPanel != null) {
@@ -150,17 +183,14 @@ public class MainFrame extends JFrame {
         logoPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 25, 20));
 
         // Painted circle icon for logo
+        Image logoImg = new ImageIcon("icon.jpg").getImage();
         JPanel logoIcon = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(UITheme.primaryColor);
-                g2.fillOval(2, 2, 26, 26);
-                g2.setColor(Color.WHITE);
-                g2.setFont(new Font("Segoe UI", Font.BOLD, 16));
-                g2.drawString("G", 8, 22);
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g2.drawImage(logoImg, 0, 0, getWidth(), getHeight(), this);
                 g2.dispose();
             }
         };
@@ -170,7 +200,7 @@ public class MainFrame extends JFrame {
         logoPanel.add(logoIcon);
         logoPanel.add(Box.createRigidArea(new Dimension(10, 0)));
 
-        JLabel logoText = new JLabel("GAMEY");
+        JLabel logoText = new JLabel("GameSphere");
         logoText.setFont(new Font("Segoe UI", Font.BOLD, 22));
         logoText.setForeground(UITheme.textLight);
         logoPanel.add(logoText);
@@ -217,7 +247,10 @@ public class MainFrame extends JFrame {
                 banBanner.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(new Color(200, 50, 50), 1),
                         BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+                banBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
                 banBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, 55));
+                banBanner.setMinimumSize(new Dimension(0, 55));
+                banBanner.setPreferredSize(new Dimension(Short.MAX_VALUE, 55));
 
                 JLabel banLabel = new JLabel("[!] ACTIVE BAN", SwingConstants.CENTER);
                 banLabel.setFont(new Font("Segoe UI", Font.BOLD, 13));
@@ -264,7 +297,7 @@ public class MainFrame extends JFrame {
         topTitle.setForeground(UITheme.textLight);
         topBar.add(topTitle, BorderLayout.CENTER);
 
-        JLabel avatarLabel = new JLabel("👤 " + (user.getUsername()) + "  ", SwingConstants.RIGHT);
+        JLabel avatarLabel = new JLabel("👤 " + (user.getUserId()) + "  ", SwingConstants.RIGHT);
         avatarLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         avatarLabel.setForeground(UITheme.textMuted);
         topBar.add(avatarLabel, BorderLayout.EAST);
@@ -322,7 +355,11 @@ public class MainFrame extends JFrame {
         btn.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         btn.setForeground(UITheme.textMuted);
         btn.setBackground(UITheme.bgSidebar);
+        // These three together force full-width stretch in BoxLayout Y_AXIS
+        btn.setAlignmentX(Component.LEFT_ALIGNMENT);
         btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+        btn.setMinimumSize(new Dimension(0, 48));
+        btn.setPreferredSize(new Dimension(Short.MAX_VALUE, 48));
         btn.setHorizontalAlignment(SwingConstants.LEFT);
         btn.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
         btn.setFocusPainted(false);
